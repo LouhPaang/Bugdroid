@@ -9,10 +9,10 @@ bugdroid \- render the Android mascot in a terminal
 [\fB\-\-bindir\fR \fIDIR\fR]
 .SH DESCRIPTION
 .B bugdroid
-draws the Android mascot (the 2014 flat logo) with half-block characters.
-The silhouette was sampled pixel by pixel from the official logo bitmap, so
-it keeps the original proportions, and it is embedded in the script itself:
-there is no separate data file.
+draws the green Android robot with half-block characters.
+The silhouette was sampled pixel by pixel from the publicly licensed
+Android robot artwork (CC BY 3.0), so it keeps the original proportions,
+and it is embedded in the script itself: there is no separate data file.
 .PP
 Each character cell holds two square sample points, which compensates for
 the 1:2 width-to-height ratio of a terminal cell and prevents horizontal
