@@ -1,0 +1,156 @@
+.TH BUGDROID 1 "2026-12-20" "bugdroid @VERSION@" "User Commands"
+.SH NAME
+bugdroid \- render the Android mascot in a terminal
+.SH SYNOPSIS
+.B bugdroid
+[\fIOPTIONS\fR] [\fIwidth\fR]
+.br
+.B sh bugdroid \-\-install
+[\fB\-\-bindir\fR \fIDIR\fR]
+.SH DESCRIPTION
+.B bugdroid
+draws the Android mascot (the 2014 flat logo) with half-block characters.
+The silhouette was sampled pixel by pixel from the official logo bitmap, so
+it keeps the original proportions, and it is embedded in the script itself:
+there is no separate data file.
+.PP
+Each character cell holds two square sample points, which compensates for
+the 1:2 width-to-height ratio of a terminal cell and prevents horizontal
+stretching.
+.SH OPTIONS
+.TP
+.BR \-w ", " \-\-width " " \fIN\fR
+Render exactly \fIN\fR characters wide. Values below 24 or above 200 are
+clamped with a notice on stderr. Defaults to the current terminal width
+minus one column. An empty value (\fB\-\-width=\fR, \fB\-w ''\fR) is a usage
+error, not a request for the default.
+.TP
+.BR \-\-width= \fIN\fR
+Same as \fB\-\-width \fIN\fR.
+.TP
+.B \-\-left
+Left-align: the original layout, byte-for-byte identical to running without
+any alignment option.
+.TP
+.B \-\-center
+Shift the picture horizontally to the centre of the canvas. This is a pure
+translation: the width is \fBnever\fR changed, so the picture keeps exactly
+the size it would have without this option. Since the default automatic
+width already fills the canvas, there is no room to shift and the output is
+byte-for-byte identical to the unaligned one. To get visible margins,
+choose the width explicitly, e.g. \fBbugdroid \-w 40 \-\-center\fR.
+.TP
+.B \-\-right
+Right-align: same pure translation as \fB\-\-center\fR, with the picture
+placed against the right edge of the canvas. The width is never changed.
+Use \fB\-w \fIN\fR to leave visible space on the left, e.g.
+\fBbugdroid \-w 40 \-\-right\fR.
+.TP
+.BR \-\-center= \fIN\fR ", " \-\-canvas= \fIN\fR
+Use a canvas \fIN\fR columns wide, clamped to the terminal width minus one
+(one column is reserved so that right-aligned output never fills the last
+terminal column). \fIN\fR must be a decimal number of at most six digits;
+an empty value is a usage error. A zero canvas (\fB\-\-canvas=0\fR or
+\fB00\fR) is clamped to the usable width with a notice on stderr, never
+silently ignored. \fB\-\-center=\fIN\fR is the historical
+spelling and implies \fB\-\-center\fR when no alignment option is given;
+\fB\-\-canvas=\fIN\fR only sets the canvas and keeps whatever alignment was
+chosen. The three alignment options are mutually exclusive; repeating the
+same one is harmless. Since the total occupied width never exceeds the
+canvas, aligned output cannot trigger line wrapping. If the canvas is
+narrower than the picture, a notice goes to stderr and the picture is not
+shifted (its size is unchanged). Alignment and canvas options are only valid
+for rendering, not for \fB\-\-info\fR, \fB\-\-install\fR or
+\fB\-\-uninstall\fR.
+.TP
+.BR \-p ", " \-\-plain ", " \-\-no\-color
+Equivalent to \fB\-\-color prohibit\fR.
+.TP
+.B \-c
+Equivalent to \fB\-\-color grant\fR.
+.TP
+.BR \-\-color " " \fIMODE\fR
+Also accepts \fB\-\-color=\fIMODE\fR.
+\fIMODE\fR must be \fBgrant\fR or \fBprohibit\fR. \fBgrant\fR forces ANSI
+colour even when stdout is redirected; \fBprohibit\fR never emits escape
+sequences. Any other value is rejected with exit status 2. The default is
+\fBauto\fR: colour only on a terminal, 24-bit when \fBCOLORTERM\fR advertises
+truecolor, otherwise the 256-colour palette.
+.TP
+.B \-\-info
+Print version, the \fBdefault\fR install directory, the \fBinstalled\fR
+path currently found on PATH (or \fI(未在 PATH 中找到)\fR), embedded mask
+geometry and integrity, shell, awk implementation, terminal size,
+effective colour mode and locale encoding, then exit.
+.TP
+.B \-\-install
+Copy the script into a directory on PATH and verify the result. The default
+is \fI$PREFIX/bin\fR on Termux, \fI/usr/local/bin\fR for root and
+\fI~/.local/bin\fR otherwise. Leftovers from 1.2.x installs (a doubled
+\fI$PREFIX/usr\fR tree, symbolic links, \fIshare/bugdroid\fR) are removed.
+Must be run from a saved file, not from a pipe.
+.TP
+.B \-\-uninstall
+Remove the installed copy and the 1.2.x leftovers.
+.TP
+.BR \-\-bindir " " \fIDIR\fR
+Install into or uninstall from \fIDIR\fR instead of the default.
+.TP
+.BR \-V ", " \-\-version
+Print the version and exit.
+.TP
+.BR \-h ", " \-\-help
+Print usage and exit.
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+\fB\-\-install\fR or \fB\-\-uninstall\fR failed.
+.TP
+.B 2
+Usage error: unknown option, missing option argument, invalid width, invalid
+canvas width, conflicting alignment options, or an option used with the
+wrong action.
+.TP
+.B 3
+The embedded mask failed the integrity check (header geometry, row count,
+or illegal run-length data), which means the script was truncated or edited.
+.SH ENVIRONMENT
+.TP
+.B COLUMNS
+Used to guess the terminal width when set. If \fBCOLUMNS\fR, \fBstty size\fR
+and \fBtput cols\fR all yield 0, a non\-number or an absurd value, 64 is
+used instead; some \fBadb shell\fR and Termux pty setups report \fB0 0\fR.
+.TP
+.B COLORTERM
+If it contains \fItruecolor\fR or \fI24bit\fR, 24-bit colour is used;
+otherwise the 256-colour palette is used.
+.TP
+.B NO_COLOR
+If set to any non\-empty value, colour is disabled in \fBauto\fR mode.
+.TP
+.B TERM
+When set to \fBdumb\fR, colour is disabled in \fBauto\fR mode.
+.TP
+.B PREFIX
+On Termux, selects the install directory for \fB\-\-install\fR.
+.SH EXAMPLES
+.PP
+.nf
+bugdroid                    # fill the current terminal
+bugdroid 92                 # 92 columns wide
+bugdroid --width 56 --color prohibit
+bugdroid --info
+sh bugdroid --install       # copy to PATH
+.fi
+.SH NOTES
+\fB\-\-color grant\fR overrides \fBNO_COLOR\fR, \fBTERM=dumb\fR and the
+non\-terminal check; \fB\-\-color prohibit\fR overrides everything.
+.PP
+An explicit width of \fIN\fR fills the last column of an \fIN\fR\-column
+terminal, which some terminal implementations wrap. Omit the width, or use
+\fB\-w $((COLUMNS\-1))\fR, if that matters.
+.SH AUTHOR
+Louh Paang.

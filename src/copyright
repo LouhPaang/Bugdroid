@@ -1,0 +1,51 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Bugdroid
+Upstream-Contact: Louh Paang <louh.paang@localhost>
+Source: https://github.com/LouhPaang/Bugdroid
+Comment: Unofficial fan project, not affiliated with, sponsored by, or
+ endorsed by Google LLC, the Open Handset Alliance, or the Android Open
+ Source Project.
+
+Files: *
+Copyright: 2026 Louh Paang
+License: AGPL-3.0
+Comment: The complete text of the GNU Affero General Public License, version
+ 3, is in LICENSE.md at the root of this repository and at
+ https://www.gnu.org/licenses/agpl-3.0.html
+ .
+ SPDX-License-Identifier: AGPL-3.0-only (no "or any later version" grant is
+ stated; if one is added upstream, use AGPL-3.0-or-later / AGPL-3+ here).
+
+Files: src/mask.rle
+       bugdroid
+Copyright: Google LLC (Android robot artwork); 2026 Louh Paang (run-length encoding)
+License: CC-BY-3.0
+Comment: The silhouette mask is a run-length encoding derived by pixel
+ sampling from the green Android robot artwork. Google's Android brand
+ guidelines license that artwork under Creative Commons Attribution 3.0
+ and allow it to be reproduced and modified with the following attribution:
+ .
+ The Android robot is reproduced or modified from work created and shared
+ by Google and used according to terms described in the Creative Commons
+ 3.0 Attribution License.
+ .
+ Android is a trademark of Google LLC. Google retains all trademark rights
+ to the Android robot; no trademark application may be filed for, and no
+ trademark rights may be claimed in, the Android robot or any derivative
+ of it. The AGPL-3.0 covering the code does NOT relicense the artwork and
+ grants no trademark rights: ./bugdroid is an aggregate whose code is
+ AGPL-3.0 and whose embedded mask remains CC BY 3.0. The original bitmap
+ (src/android-logo.png) is not distributed with this package.
+
+License: AGPL-3.0
+ GNU Affero General Public License, version 3.
+ Full text: LICENSE.md (repository root) and
+ https://www.gnu.org/licenses/agpl-3.0.html
+Comment: AGPL-3.0 is not in /usr/share/common-licenses on Debian/Ubuntu,
+ so a pointer there is not possible. For strict Debian archive packaging,
+ either paste the complete license text into this License field, or install
+ LICENSE.md into /usr/share/doc/bugdroid/ alongside this copyright file.
+
+License: CC-BY-3.0
+ Creative Commons Attribution 3.0 Unported.
+ https://creativecommons.org/licenses/by/3.0/

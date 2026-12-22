@@ -1,0 +1,23 @@
+Package: bugdroid
+Version: @VERSION@
+Section: utils
+Priority: optional
+Architecture: all
+Depends: gawk | mawk | original-awk | busybox | busybox-static
+Installed-Size: @SIZE@
+Maintainer: Louh Paang <louhpaang@gmail.com>
+Description: unofficial Android mascot renderer for the terminal
+ Renders the Android robot as half-block character art from a mask
+ sampled pixel by pixel from the publicly licensed robot artwork, so the
+ proportions match the mascot: 0.847 width-to-height, flattened dome
+ head, split arms and legs.
+ .
+ Uses half-block characters (U+2580/2584/2588), which keeps pixels
+ square in a 1:2 character cell. A single self-contained POSIX shell
+ script with an embedded mask; works on Linux, Termux and Android
+ (toybox) as long as an awk implementation exists.
+ .
+ Unofficial fan project, not affiliated with or endorsed by Google.
+ Android is a trademark of Google LLC. The Android robot is reproduced
+ or modified from work created and shared by Google and used according
+ to terms described in the Creative Commons 3.0 Attribution License.
