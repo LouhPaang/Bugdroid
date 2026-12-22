@@ -1,7 +1,7 @@
 Bugdroid — notices and attribution
 ==================================
 
-bugdroid is an independent, unofficial project. It is not affiliated with,
+Bugdroid is an independent, unofficial project. It is not affiliated with,
 sponsored by, or endorsed by Google LLC, the Open Handset Alliance, or the
 Android Open Source Project.
 
