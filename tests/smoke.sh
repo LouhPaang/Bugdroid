@@ -1,1 +1,616 @@
+#!/bin/sh
+# bugdroid 回归自检：不写源码树，全部在临时目录里跑。
+# 用法：./tests/smoke.sh
+# 安装类用例一律用 --bindir 或伪造的 Termux 风格 $PREFIX，绝不碰真实的 /usr/local。
+set -u
 
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+BIN=$ROOT/bugdroid
+MASK=$ROOT/src/mask.rle
+VER=$(tr -d ' \n' < "$ROOT/VERSION")
+TMP=$(mktemp -d) || exit 1
+trap 'rm -rf "$TMP"' 0
+
+pass=0
+fail=0
+skip=0
+ok() { printf 'ok   %s\n' "$1"; pass=$((pass + 1)); }
+bad() { printf 'FAIL %s\n' "$1"; fail=$((fail + 1)); }
+# 描述变量用不常见的名字：自检函数里常用 a/b/c/d 存退出码，会覆盖 d
+# 用例返回 77 表示环境不具备条件而跳过（不算通过）
+check() {
+	_check_desc=$1; shift
+	"$@"; _check_rc=$?
+	case $_check_rc in
+	0) ok "$_check_desc" ;;
+	77) printf 'skip %s\n' "$_check_desc"; skip=$((skip + 1)) ;;
+	*) bad "$_check_desc" ;;
+	esac
+}
+
+nl='
+'
+ESC=$(printf '\033')
+
+maxw() { awk '{ gsub(/█|▀|▄/, "#"); if (length($0) > m) m = length($0) } END { print m + 0 }'; }
+
+# 伪造 stty：adb shell / 部分 Termux pty 会回 "0 0" 或 "0 24" 这类尺寸。
+fake_stty() {
+	mkdir -p "$TMP/fakebin"
+	printf '#!/bin/sh\necho "%s"\n' "$1" > "$TMP/fakebin/stty"
+	chmod 0755 "$TMP/fakebin/stty"
+}
+
+# 复制成品并改掉内嵌掩码：$1=输出路径，其余是 awk 程序，可用 n（数据区内行号，头行=0）
+mutate() {
+	out=$1; shift
+	awk -v prog="$*" '
+		/^\tcat <<.MASK.$/ { print; inmask = 1; n = -1; next }
+		inmask && $0 == "MASK" { inmask = 0 }
+		inmask { n++ }
+		inmask && n == 3 && prog == "bad3"   { print "999-1000 1-2"; next }
+		inmask && n == 3 && prog == "token3" { print "-1-5"; next }
+		inmask && n >= 100 && n < 150 && prog == "cut" { next }
+		{ print }' "$BIN" > "$out"
+}
+
+# 在临时副本里跑构建脚本，不写源码树
+build_copy() {
+	d=$TMP/buildcopy
+	rm -rf "$d" && mkdir -p "$d"
+	cp -R "$ROOT/." "$d/"
+	rm -rf "$d/dist"
+	printf '%s' "$d"
+}
+
+# ======================= 渲染行为 =======================
+
+version_ok() {
+	[ "$(sh "$BIN" --version)" = "bugdroid $VER" ]
+}
+
+info_ok() {
+	out=$(sh "$BIN" --info) || return 1
+	printf '%s\n' "$out" | grep -q '^bugdroid ' &&
+		printf '%s\n' "$out" | grep -q '内嵌 400x472，472 行 .*校验 OK'
+}
+
+width_ok() {
+	[ "$(sh "$BIN" -w "$1" --color prohibit | maxw)" = "$1" ]
+}
+
+plain_ok() {
+	o=$(sh "$BIN" -w 30 --color prohibit; printf 'X')
+	case $o in *"$ESC"*) return 1 ;; esac
+	case $o in *"$nl$nl"X) return 1 ;; esac   # 末尾多打了一个空行
+	printf '%s' "$o" | awk '/[ ]$/ { bad = 1 } END { exit bad }'
+}
+
+grant_ok() {
+	g=$(sh "$BIN" -w 30 --color grant | awk 'END { print NR }')
+	p=$(sh "$BIN" -w 30 --color prohibit | awk 'END { print NR }')
+	[ "$g" = "$p" ] || return 1
+	sh "$BIN" -w 30 --color grant | od -An -tx1 | grep -q '1b'
+}
+
+usage_err_ok() {
+	sh "$BIN" --color maybe >/dev/null 2>&1; a=$?
+	sh "$BIN" -w abc >/dev/null 2>&1; b=$?
+	sh "$BIN" --bogus >/dev/null 2>&1; c=$?
+	sh "$BIN" -w 40 --bindir "$TMP/x" >/dev/null 2>&1; e=$?   # --bindir 只能配 --install
+	[ "$a" = 2 ] && [ "$b" = 2 ] && [ "$c" = 2 ] && [ "$e" = 2 ]
+}
+
+empty_width_ok() {
+	sh "$BIN" --width= >/dev/null 2>&1; a=$?
+	sh "$BIN" -w '' >/dev/null 2>&1; b=$?
+	sh "$BIN" --width=abc >/dev/null 2>&1; c=$?
+	[ "$a" = 2 ] && [ "$b" = 2 ] && [ "$c" = 2 ]
+}
+
+clamp_ok() {
+	for pair in '10:24' '0:24' '201:200' '99999999999999999999:200'; do
+		w=${pair%%:*}; want=${pair##*:}
+		sh "$BIN" -w "$w" --color prohibit >"$TMP/clamp.out" 2>"$TMP/clamp.err" || return 1
+		grep -q '已钳制' "$TMP/clamp.err" || return 1
+		grep -q '已钳制' "$TMP/clamp.out" && return 1
+		got=$(maxw < "$TMP/clamp.out")
+		[ "$got" = "$want" ] || { printf '  钳制 %s 得到 %s，期望 %s\n' "$w" "$got" "$want"; return 1; }
+	done
+}
+
+zero_cols_ok() {
+	fake_stty '0 0'
+	out=$(COLUMNS= PATH="$TMP/fakebin:$PATH" sh "$BIN" --color prohibit) || return 1
+	[ -n "$out" ] || return 1
+	[ "$(printf '%s\n' "$out" | maxw)" = 63 ]   # 回退 64，再预留一列
+}
+
+auto_small_ok() {
+	fake_stty '0 24'
+	out=$(COLUMNS= PATH="$TMP/fakebin:$PATH" sh "$BIN" --color prohibit) || return 1
+	[ "$(printf '%s\n' "$out" | maxw)" = 24 ] || return 1
+	fake_stty '0 0'
+	COLUMNS= PATH="$TMP/fakebin:$PATH" sh "$BIN" --info 2>/dev/null |
+		grep -q 'terminal  : .* 列 x ? 行'
+}
+
+shells_ok() { # 不同 shell 输出必须逐字节一致
+	ref=$(sh "$BIN" -w 70 -p | md5sum)
+	for s in dash bash; do
+		command -v "$s" >/dev/null 2>&1 || continue
+		[ "$("$s" "$BIN" -w 70 -p | md5sum)" = "$ref" ] || { printf '  %s 输出不同\n' "$s"; return 1; }
+	done
+	command -v bash >/dev/null 2>&1 && { [ "$(bash --posix "$BIN" -w 70 -p | md5sum)" = "$ref" ] || return 1; }
+	return 0
+}
+
+# ======================= 掩码与内嵌 =======================
+
+mask_src_ok() { # 源掩码：头 / 行数 / 左右对称
+	[ "$(head -1 "$MASK")" = '# bugdroid mask 400x472 (run-length, x0-x1 per run)' ] || return 1
+	[ "$(awk 'substr($0,1,1)!="#" {n++} END{print n+0}' "$MASK")" = 472 ] || return 1
+	awk 'substr($0,1,1)=="#" {next}
+	{
+		n=split($0,r," "); s=""
+		for(i=n;i>=1;i--){
+			split(r[i],ab,"-")
+			s=s (s==""?"":" ") sprintf("%d-%d",400-ab[2],400-ab[1])
+		}
+		if(s!=$0){ print "非对称行 " NR > "/dev/stderr"; bad=1 }
+	}
+	END{ exit bad }' "$MASK"
+}
+
+embedded_ok() { # 成品里内嵌的掩码必须与 src/mask.rle 逐字节一致
+	awk '/^\tcat <<.MASK.$/ { on = 1; next } on && $0 == "MASK" { exit } on { print }' "$BIN" |
+		cmp -s - "$MASK"
+}
+
+fresh_ok() { # 提交的成品必须是模板 + 掩码当前能生成的结果
+	d=$(build_copy) && rm -f "$d/bugdroid" && (cd "$d" && ./build.sh script >/dev/null) &&
+		cmp -s "$d/bugdroid" "$BIN"
+}
+
+corrupt_ok() { # 截断 -> 3，--info 也要 3
+	mutate "$TMP/cut.sh" cut
+	sh "$TMP/cut.sh" -w 30 >/dev/null 2>&1; a=$?
+	sh "$TMP/cut.sh" --info >/dev/null 2>&1; b=$?
+	[ "$a" = 3 ] && [ "$b" = 3 ]
+}
+
+rownum_ok() { # 报错行号从 1 起：数据区第 3 行 -> "第 3 行"
+	mutate "$TMP/bad3.sh" bad3
+	sh "$TMP/bad3.sh" -w 30 >/dev/null 2>"$TMP/rownum.err"; a=$?
+	[ "$a" = 3 ] && grep -q '第 3 行游程非法' "$TMP/rownum.err"
+}
+
+malformed_ok() { # 畸形 token 不能被 split("-") 蒙混过关
+	mutate "$TMP/tok3.sh" token3
+	sh "$TMP/tok3.sh" -w 30 >/dev/null 2>&1
+	[ $? = 3 ]
+}
+
+standalone_ok() { # 单文件：孤零零一份，不依赖任何数据文件 / 前缀 / HOME
+	rm -rf "$TMP/alone" && mkdir -p "$TMP/alone"
+	cp "$BIN" "$TMP/alone/bugdroid"
+	(cd "$TMP/alone" && env -i PATH=/usr/bin:/bin HOME=/nonexistent PREFIX=/nonexistent \
+		sh ./bugdroid -w 40 -p) | grep -q '█' &&
+	(cd "$TMP/alone" && env -i PATH=/usr/bin:/bin HOME=/nonexistent sh ./bugdroid --info) |
+		grep -q '校验 OK'
+}
+
+symlink_ok() { # 软链调用不再需要任何解析：照样能跑
+	rm -rf "$TMP/lnk" && mkdir -p "$TMP/lnk"
+	cp "$BIN" "$TMP/lnk/real" && ln -s real "$TMP/lnk/alias"
+	sh "$TMP/lnk/alias" -w 30 -p | grep -q '█'
+}
+
+# ======================= 对齐 =======================
+# 把块字符换成 # 后按字节算左右边界；居中的判据是左右空白基本相等。
+center_geom() { # 画布宽度 输出文件
+	awk -v c="$1" '
+	{
+		gsub(/█|▀|▄/, "#"); m = length($0); L = 0; R = 0
+		for (i = 1; i <= m; i++) { ch = substr($0, i, 1)
+			if (ch != " ") { if (L == 0) L = i; R = i } }
+		if (L == 0) next
+		# 极小宽度下面积平均有半列采样偏差，再叠加 pad 奇偶取整的 1 列，
+		# 左右空白差 2 列内都算居中（精确落点另由 align_right_ok 验证）
+		d = (L - 1) - (c - R); if (d < 0) d = -d
+		if (d > 2) bad = 1
+		if (R > c) bad = 1
+	}
+	END { exit bad }' "$2"
+}
+
+center_symmetric_ok() { # 显式 -w 定尺寸，再按可用画布（列数-1）居中
+	for c in 40 54 60 80 120; do
+		cv=$((c - 1))
+		COLUMNS=$c sh "$BIN" -w 24 --center --canvas="$cv" --color prohibit > "$TMP/c.out" || return 1
+		center_geom "$cv" "$TMP/c.out" || { printf '  画布 %s 不对称\n' "$cv"; return 1; }
+	done
+}
+
+center_no_shrink_ok() { # 居中绝不缩小：逐字节等于不居中版本
+	for c in 54 60 80; do
+		COLUMNS=$c sh "$BIN" --color prohibit > "$TMP/ca.plain" || return 1
+		COLUMNS=$c sh "$BIN" --center --color prohibit > "$TMP/ca.out" || return 1
+		cmp -s "$TMP/ca.plain" "$TMP/ca.out" || { printf '  %s 列时 --center 改了输出\n' "$c"; return 1; }
+		# --center=N 画布等于终端列数时同样不许动尺寸
+		COLUMNS=$c sh "$BIN" --center="$c" --color prohibit > "$TMP/ca2.out" || return 1
+		cmp -s "$TMP/ca.plain" "$TMP/ca2.out" || return 1
+	done
+}
+
+center_canvas_clamp_ok() { # 画布超过终端可用列数时钳制，不折行
+	COLUMNS=54 sh "$BIN" --center=999 --color prohibit > "$TMP/ccl.out" 2> "$TMP/ccl.err" || return 1
+	grep -q '已钳制为 53' "$TMP/ccl.err" || return 1
+	awk '{ gsub(/█|▀|▄/, "#"); if (length($0) > m) m = length($0) } END { exit !(m <= 53) }' "$TMP/ccl.out"
+}
+
+center_explicit_ok() { # -w N --center 严格 N 列居中，图像内容与不居中时逐字节相同
+	sh "$BIN" -w 40 --color prohibit > "$TMP/ce.plain"
+	sh "$BIN" -w 40 --center=60 --color prohibit > "$TMP/ce.out" || return 1
+	center_geom 60 "$TMP/ce.out" || return 1
+	# 每行去掉左侧 10 列缩进后，应与不居中版本完全一致
+	awk '{ print substr($0, 11) }' "$TMP/ce.out" > "$TMP/ce.strip"
+	cmp -s "$TMP/ce.strip" "$TMP/ce.plain"
+}
+
+center_err_ok() {
+	sh "$BIN" --center= >/dev/null 2>&1; a=$?
+	sh "$BIN" --center=abc >/dev/null 2>&1; b=$?
+	sh "$BIN" --center --info >/dev/null 2>&1; c=$?
+	sh "$BIN" --center=99999999999999999999 >/dev/null 2>&1; d=$?
+	[ "$a" = 2 ] && [ "$b" = 2 ] && [ "$c" = 2 ] && [ "$d" = 2 ] || return 1
+	# 画布窄于画面：stderr 提示，stdout 不被污染，pad 归零
+	sh "$BIN" -w 40 --center=30 --color prohibit > "$TMP/cne.out" 2> "$TMP/cne.err" || return 1
+	grep -q '无法对齐' "$TMP/cne.err" || return 1
+	grep -q '无法对齐' "$TMP/cne.out" && return 1
+	[ "$(maxw < "$TMP/cne.out")" = 40 ]
+}
+
+center_color_ok() {
+	sh "$BIN" --center=60 -w 40 --color grant > "$TMP/cc.out" || return 1
+	head -1 "$TMP/cc.out" | od -An -tx1 | grep -q '1b' || return 1
+	tail -1 "$TMP/cc.out" | cat -v | grep -q '\^\[\[0m' || return 1
+	[ "$(sh "$BIN" --center=60 -w 40 -p | awk 'END { print NR }')" = "$(awk 'END { print NR }' "$TMP/cc.out")" ]
+}
+
+align_left_ok() { # --left 就是原来的样子，逐字节一致
+	for c in 54 60 80; do
+		COLUMNS=$c sh "$BIN" --color prohibit > "$TMP/al.plain" || return 1
+		COLUMNS=$c sh "$BIN" --left --color prohibit > "$TMP/al.out" || return 1
+		cmp -s "$TMP/al.plain" "$TMP/al.out" || return 1
+		# 显式宽度下 --left 也不能偷偷加缩进
+		COLUMNS=$c sh "$BIN" -w 40 --color prohibit > "$TMP/al2.plain" || return 1
+		COLUMNS=$c sh "$BIN" -w 40 --left --color prohibit > "$TMP/al2.out" || return 1
+		cmp -s "$TMP/al2.plain" "$TMP/al2.out" || return 1
+	done
+}
+
+align_right_ok() { # --right 只平移：去掉缩进后图像逐字节不变，且贴到可用画布右缘
+	COLUMNS=54 sh "$BIN" -w 40 --color prohibit > "$TMP/ar.plain" || return 1
+	COLUMNS=54 sh "$BIN" -w 40 --right --color prohibit > "$TMP/ar.out" || return 1
+	# 可用画布 53，pad = 53-40 = 13
+	awk '{ print substr($0, 14) }' "$TMP/ar.out" > "$TMP/ar.strip"
+	cmp -s "$TMP/ar.strip" "$TMP/ar.plain" || return 1
+	awk '{ gsub(/█|▀|▄/, "#"); n = length($0);
+		for (i = 1; i <= n; i++) if (substr($0, i, 1) != " ") { if (i > R) R = i } }
+		END { exit !(R == 53) }' "$TMP/ar.out" || return 1   # 恰好贴到 53，不碰最后一列
+	# 自动宽度铺满画布时没有平移空间
+	COLUMNS=54 sh "$BIN" --color prohibit > "$TMP/ar0.plain"
+	COLUMNS=54 sh "$BIN" --right --color prohibit > "$TMP/ar0.out"
+	cmp -s "$TMP/ar0.plain" "$TMP/ar0.out"
+}
+
+align_conflict_ok() { # 三者互斥，重复同一个幂等；对齐不能配其它动作
+	for pair in '--left --center' '--center --right' '--right --left'; do
+		sh "$BIN" $pair --color prohibit >/dev/null 2>&1 && return 1
+	done
+	sh "$BIN" --center --center --color prohibit >/dev/null 2>&1 || return 1
+	sh "$BIN" --right --right --color prohibit >/dev/null 2>&1 || return 1
+	sh "$BIN" --right --info >/dev/null 2>&1 && return 1
+	sh "$BIN" --left --install --bindir "$TMP/nope" >/dev/null 2>&1 && return 1
+	return 0
+}
+
+align_canvas_ok() { # 画布参数不覆盖对齐模式：--right --canvas=N 仍是居右
+	COLUMNS=80 sh "$BIN" -w 40 --right --canvas=60 --color prohibit > "$TMP/ac.out" || return 1
+	# 画布 60，pad = 20；去掉缩进与 -w 40 原图一致
+	awk '{ print substr($0, 21) }' "$TMP/ac.out" > "$TMP/ac.strip"
+	sh "$BIN" -w 40 --color prohibit > "$TMP/ac.plain"
+	cmp -s "$TMP/ac.strip" "$TMP/ac.plain" || return 1
+	awk '{ gsub(/█|▀|▄/, "#"); n = length($0);
+		for (i = 1; i <= n; i++) if (substr($0, i, 1) != " ") { if (i > R) R = i } }
+		END { exit !(R == 60) }' "$TMP/ac.out" || return 1
+	# 画布参数与动作冲突、空值、非数字
+	sh "$BIN" --canvas=60 --info >/dev/null 2>&1 && return 1
+	sh "$BIN" --canvas= >/dev/null 2>&1 && return 1
+	sh "$BIN" --right --canvas=abc >/dev/null 2>&1 && return 1
+	return 0
+}
+
+empty_bindir_ok() { # 1.3.0 会静默回退到默认目录
+	sh "$BIN" --install --bindir= >/dev/null 2>&1; a=$?
+	sh "$BIN" --uninstall --bindir= >/dev/null 2>&1; b=$?
+	[ "$a" = 2 ] && [ "$b" = 2 ]
+}
+
+custom_root_cleanup_ok() { # --bindir 不以 /bin 结尾时也不能跳过旧残留清理
+	P=$TMP/croot/data/data/com.termux/files/usr
+	rm -rf "$TMP/croot" && mkdir -p "$P/bin" "$P/usr/share/bugdroid" "$TMP/croot/mybin"
+	: > "$P/usr/share/bugdroid/mask.rle"
+	PREFIX=$P sh "$BIN" --install --bindir "$TMP/croot/mybin" >/dev/null 2>&1 || return 1
+	[ ! -e "$P/usr/share/bugdroid" ] || { echo '  自定义目录时旧残留没清'; return 1; }
+	[ -x "$TMP/croot/mybin/bugdroid" ]
+}
+
+# ======================= 1.3.5 回归 =======================
+
+relative_bindir_safe_ok() { # P0：相对 --bindir 绝不能删 cwd / 父目录的同名路径
+	d=$TMP/rel; rm -rf "$d" && mkdir -p "$d/bin" "$d/usr/share/bugdroid" "$d/share/man/man1"
+	: > "$d/usr/share/bugdroid/mask.rle"
+	: > "$d/share/man/man1/bugdroid.1"
+	: > "$d/别人的文件"
+	(cd "$d" && sh "$BIN" --install --bindir ./bin >/dev/null 2>&1) || return 1
+	[ -f "$d/usr/share/bugdroid/mask.rle" ] || { echo '  ./bin 删掉了 usr 下的文件'; return 1; }
+	[ -f "$d/share/man/man1/bugdroid.1" ] || { echo '  ./bin 删掉了 man 页'; return 1; }
+	[ -f "$d/别人的文件" ] && [ -x "$d/bin/bugdroid" ] || return 1
+	# ../bin 更不能把手伸到父目录
+	p=$TMP/rel2; rm -rf "$p" && mkdir -p "$p/sub" "$p/share/man/man1"
+	: > "$p/share/man/man1/bugdroid.1"
+	(cd "$p/sub" && sh "$BIN" --install --bindir ../bin >/dev/null 2>&1) || return 1
+	[ -f "$p/share/man/man1/bugdroid.1" ] || { echo '  ../bin 删掉了父目录的文件'; return 1; }
+	[ -x "$p/bin/bugdroid" ]
+}
+
+relative_in_srctree_ok() { # P0：在源码树里用相对 --bindir，usr/ share/ 不能被清
+	d=$(build_copy) || return 1
+	mkdir -p "$d/usr/share/bugdroid" "$d/share/man/man1" "$d/bin"
+	: > "$d/usr/share/bugdroid/mask.rle"
+	: > "$d/share/man/man1/bugdroid.1"
+	(cd "$d" && sh ./bugdroid --install --bindir ./bin >/dev/null 2>&1) || return 1
+	[ -f "$d/usr/share/bugdroid/mask.rle" ] && [ -f "$d/share/man/man1/bugdroid.1" ]
+}
+
+readme_center_ok() { # P1：不能残留 1.3.2 之前的「--center 两侧留白」旧描述
+	if grep -q '两侧留白，永远不会填满最后一列' "$ROOT/README.md"; then return 1; fi
+	grep -q '看不出变化' "$ROOT/README.md"
+}
+
+canvas_zero_ok() { # P2：0 / 00 画布要提示，不静默回退
+	for c in 0 00; do
+		COLUMNS=54 sh "$BIN" --canvas=$c --color prohibit > "$TMP/cz.out" 2> "$TMP/cz.err" || return 1
+		grep -q '画布 .* 列无效，已钳制为 53' "$TMP/cz.err" || return 1
+		grep -q '已钳制' "$TMP/cz.out" && return 1
+		[ "$(maxw < "$TMP/cz.out")" = 53 ] || return 1
+	done
+}
+
+info_fields_ok() { # P2：字段名是 default，另有 installed 指向实际路径
+	out=$(sh "$BIN" --info) || return 1
+	printf '%s\n' "$out" | grep -q '^  default   : ' || return 1
+	printf '%s\n' "$out" | grep -q '^  installed : ' || return 1
+	printf '%s\n' "$out" | grep -q '^  install   : ' && return 1
+	d=$TMP/ii/bin; rm -rf "$TMP/ii" && mkdir -p "$d"
+	sh "$BIN" --install --bindir "$d" >/dev/null 2>&1 || return 1
+	PATH="$d:$PATH" sh "$BIN" --info | grep -q "^  installed : $d/bugdroid$" || return 1
+}
+
+install_verify_rollback_ok() { # P3：自检失败必须删掉刚就位的 dest
+	rm -rf "$TMP/rb" && mkdir -p "$TMP/rb/bin"
+	# 只把自检命令替换成 false，保留后面的 rm -f "$dest" 回滚
+	sed 's|"$dest" --version 2>/dev/null|false|' "$BIN" > "$TMP/rb/v1.sh"
+	sed 's|"$dest" --info >/dev/null 2>&1|false|' "$BIN" > "$TMP/rb/v2.sh"
+	for s in v1 v2; do
+		rm -f "$TMP/rb/bin/bugdroid"
+		sh "$TMP/rb/$s.sh" --install --bindir "$TMP/rb/bin" \
+			>/dev/null 2> "$TMP/rb/$s.err"; a=$?
+		[ "$a" = 1 ] || { printf '  %s 退出码 %s 不是 1\n' "$s" "$a"; return 1; }
+		[ ! -e "$TMP/rb/bin/bugdroid" ] || { printf '  %s 留下了 dest\n' "$s"; return 1; }
+		grep -q '装完' "$TMP/rb/$s.err" || return 1
+	done
+}
+
+# ======================= 安装 =======================
+
+install_bindir_ok() {
+	rm -rf "$TMP/ib" && mkdir -p "$TMP/ib"
+	out=$(HOME="$TMP/home" sh "$BIN" --install --bindir "$TMP/ib/bin" 2>&1) || { printf '  %s\n' "$out"; return 1; }
+	[ -x "$TMP/ib/bin/bugdroid" ] && [ ! -L "$TMP/ib/bin/bugdroid" ] || return 1
+	cmp -s "$BIN" "$TMP/ib/bin/bugdroid" || return 1
+	printf '%s\n' "$out" | grep -q "bugdroid $VER" || return 1
+	printf '%s\n' "$out" | grep -q 'export PATH=' || return 1       # 不在 PATH 里要提示
+	[ "$(ls -A "$TMP/ib/bin")" = bugdroid ] || return 1              # 没留临时文件
+	# 再装一次（覆盖）必须成功，且结果不变
+	HOME="$TMP/home" sh "$BIN" --install --bindir "$TMP/ib/bin" >/dev/null 2>&1 || return 1
+	cmp -s "$BIN" "$TMP/ib/bin/bugdroid" || return 1
+	# 装下去的那份脱离源文件也能跑
+	(cd / && env -i PATH=/usr/bin:/bin HOME=/nonexistent "$TMP/ib/bin/bugdroid" -w 30 -p) | grep -q '█' || return 1
+	# 目录已在 PATH 里就不再提示
+	PATH="$TMP/ib/bin:$PATH" sh "$BIN" --install --bindir "$TMP/ib/bin" 2>&1 | grep -q 'export PATH=' && return 1
+	sh "$BIN" --uninstall --bindir "$TMP/ib/bin" >/dev/null 2>&1 || return 1
+	[ ! -e "$TMP/ib/bin/bugdroid" ]
+}
+
+install_termux_ok() { # Termux 风格 $PREFIX：默认落点 + 清 1.2.1 双层 usr + 清 1.2.4 的 share + 替换旧软链
+	P=$TMP/data/data/com.termux/files/usr
+	rm -rf "$TMP/data" && mkdir -p "$P/bin" "$P/usr/bin" "$P/usr/share/bugdroid" \
+		"$P/usr/share/doc/bugdroid" "$P/usr/share/man/man1" "$P/share/bugdroid" \
+		"$P/share/doc/bugdroid" "$P/share/man/man1"
+	# 复刻 1.2.1：双层 usr + $PREFIX/bin 软链；以及 1.2.4 install.sh 的 share 布局
+	printf '#!/bin/sh\necho old\n' > "$P/usr/bin/bugdroid"; chmod 0755 "$P/usr/bin/bugdroid"
+	: > "$P/usr/share/bugdroid/mask.rle"; : > "$P/usr/share/doc/bugdroid/README.md"
+	: > "$P/usr/share/man/man1/bugdroid.1"
+	: > "$P/share/bugdroid/mask.rle"; : > "$P/share/doc/bugdroid/install.sh"
+	: > "$P/share/man/man1/bugdroid.1"          # 1.2.4 装的是真文件，不是软链
+	: > "$P/share/man/man1/keep.1"              # 别人的 man 页不能动
+	ln -s "$P/usr/bin/bugdroid" "$P/bin/bugdroid"
+	: > "$P/bin/keep-me"
+	# --info 要报出默认落点
+	PREFIX=$P HOME="$TMP/home" sh "$BIN" --info | grep -q "default   : $P/bin" || return 1
+	PREFIX=$P HOME="$TMP/home" sh "$BIN" --install >/dev/null 2>&1 || return 1
+	[ -f "$P/bin/bugdroid" ] && [ ! -L "$P/bin/bugdroid" ] || { echo '  bin/bugdroid 仍是软链'; return 1; }
+	[ ! -e "$P/usr" ] || { echo '  双层 usr 没清掉'; return 1; }
+	[ ! -e "$P/share/bugdroid" ] && [ ! -e "$P/share/doc/bugdroid" ] || { echo '  share 残留'; return 1; }
+	[ ! -e "$P/share/man/man1/bugdroid.1" ] || { echo '  1.2.4 man 页真文件没清'; return 1; }
+	[ -e "$P/share/man/man1/keep.1" ] || return 1                   # 别人的 man 页不能动
+	[ -e "$P/bin/keep-me" ] || return 1                              # 别人的文件不能动
+	[ "$(sh "$P/bin/bugdroid" --version)" = "bugdroid $VER" ] || return 1
+	PREFIX=$P HOME="$TMP/home" sh "$BIN" --uninstall >/dev/null 2>&1 || return 1
+	[ ! -e "$P/bin/bugdroid" ] && [ -e "$P/bin/keep-me" ]
+}
+
+install_by_name_ok() { # 像用户那样：脚本在 PATH 里，直接敲 bugdroid --install（shebang 执行）
+	rm -rf "$TMP/byname" && mkdir -p "$TMP/byname/src" "$TMP/byname/cwd"
+	cp "$BIN" "$TMP/byname/src/bugdroid"
+	(cd "$TMP/byname/cwd" && PATH="$TMP/byname/src:$PATH" HOME="$TMP/home" \
+		bugdroid --install --bindir "$TMP/byname/out" >/dev/null 2>&1) || return 1
+	cmp -s "$BIN" "$TMP/byname/out/bugdroid"
+}
+
+install_pipe_refused_ok() { # 从管道装必须拒绝，且绝不能把系统的 sh 当成自己复制出去
+	rm -rf "$TMP/pipe" && mkdir -p "$TMP/pipe/cwd"
+	(cd "$TMP/pipe/cwd" && cat "$BIN" | HOME="$TMP/home" sh -s -- --install --bindir "$TMP/pipe/out" >/dev/null 2>"$TMP/pipe.err"); a=$?
+	[ "$a" = 1 ] && [ ! -e "$TMP/pipe/out/bugdroid" ] && grep -q '保存成文件' "$TMP/pipe.err"
+}
+
+install_unwritable_ok() { # 目标不可写：干净地报错退出 1（root 下无法制造不可写，跳过）
+	[ "$(id -u)" != 0 ] || return 77
+	mkdir -p "$TMP/ro" && chmod 0555 "$TMP/ro"
+	sh "$BIN" --install --bindir "$TMP/ro/bin" >/dev/null 2>&1; a=$?
+	chmod 0755 "$TMP/ro"
+	[ "$a" = 1 ]
+}
+
+install_corrupt_refused_ok() { # 损坏的脚本不能被装进系统
+	mutate "$TMP/cut2.sh" cut
+	rm -rf "$TMP/ic" && mkdir -p "$TMP/ic"
+	sh "$TMP/cut2.sh" --install --bindir "$TMP/ic/bin" >/dev/null 2>&1; a=$?
+	[ "$a" = 1 ] && [ ! -e "$TMP/ic/bin/bugdroid" ]
+}
+
+# ======================= 掩码生成器 =======================
+
+no_python_ok() { # 源码树里不应再有任何 Python 文件
+	[ -f "$ROOT/src/gen_mask.rs" ] || return 1
+	find "$ROOT" -name '*.py' -print | grep -q . && return 1
+	return 0
+}
+
+gen_mask_rust_ok() { # 有 rustc 时：零依赖编译、参数边界，有官方图则重生成比对
+	command -v rustc >/dev/null 2>&1 || return 77
+	rustc --edition 2021 -O -C strip=symbols "$ROOT/src/gen_mask.rs" \
+		-o "$TMP/gen_mask" 2> "$TMP/gm.err" || { cat "$TMP/gm.err" >&2; return 1; }
+	"$TMP/gen_mask" --help | grep -q '官方 logo 位图' || return 1
+	"$TMP/gen_mask" --bogus >/dev/null 2>&1; a=$?
+	"$TMP/gen_mask" --logo >/dev/null 2>&1; b=$?
+	"$TMP/gen_mask" --logo="$TMP/nonexistent.png" --out="$TMP/nope.rle" >/dev/null 2>&1; c=$?
+	[ "$a" = 2 ] && [ "$b" = 2 ] && [ "$c" = 1 ] || return 1
+	[ ! -e "$TMP/nope.rle" ] || return 1
+	# 放了官方 logo 位图时，重生成的掩码必须与提交的逐字节一致
+	if [ -f "$ROOT/src/android-logo.png" ]; then
+		"$TMP/gen_mask" --logo "$ROOT/src/android-logo.png" --out "$TMP/gm.rle" >/dev/null || return 1
+		cmp -s "$TMP/gm.rle" "$MASK" || return 1
+	fi
+	return 0
+}
+
+# ======================= 构建产物 =======================
+
+deb_ok() {
+	command -v dpkg-deb >/dev/null 2>&1 || return 77
+	d=$(build_copy) || return 1
+	(cd "$d" && ./build.sh deb >/dev/null 2>&1) || return 1
+	deb=$d/dist/bugdroid_${VER}_all.deb
+	[ -f "$deb" ] || return 1
+	[ "$(dpkg-deb -f "$deb" Version)" = "$VER" ] || return 1
+	list=$(dpkg-deb -c "$deb") || return 1
+	printf '%s\n' "$list" | grep -q ' ./usr/bin/bugdroid$' || return 1
+	printf '%s\n' "$list" | grep -q 'usr/share/man/man1/bugdroid.1.gz' || return 1
+	printf '%s\n' "$list" | grep -q 'usr/share/doc/bugdroid/copyright' || return 1
+	printf '%s\n' "$list" | grep -q 'usr/share/bugdroid' && return 1     # 没有独立数据文件
+	printf '%s\n' "$list" | grep -q 'install.sh' && return 1             # 没有安装脚本
+	# 没有任何维护者脚本
+	dpkg-deb -I "$deb" | grep -Eq '(postinst|postrm|preinst|prerm)' && return 1
+	mkdir -p "$d/x" && dpkg-deb -x "$deb" "$d/x" || return 1
+	cmp -s "$d/x/usr/bin/bugdroid" "$BIN" || return 1
+	gzip -dc "$d/x/usr/share/man/man1/bugdroid.1.gz" | grep -q "bugdroid $VER" || return 1
+	sh "$d/x/usr/bin/bugdroid" --info | grep -q '校验 OK'
+}
+
+zip_ok() {
+	command -v zip >/dev/null 2>&1 || return 77
+	d=$(build_copy) || return 1
+	(cd "$d" && ./build.sh zip >/dev/null 2>&1) || return 1
+	z=$d/dist/bugdroid-${VER}-src.zip
+	unzip -t "$z" >/dev/null || return 1
+	rm -rf "$d/unz" && mkdir -p "$d/unz" && unzip -q "$z" -d "$d/unz" || return 1
+	u=$d/unz/bugdroid-$VER
+	# 源码包解压即用：成品就在里面，装一次就行
+	[ -x "$u/bugdroid" ] || return 1
+	[ -f "$u/src/gen_mask.rs" ] || return 1
+	unzip -Z1 "$z" | grep -q '\.py$' && return 1
+	HOME="$TMP/home" sh "$u/bugdroid" --install --bindir "$d/zout" >/dev/null 2>&1 || return 1
+	[ "$("$d/zout/bugdroid" --version)" = "bugdroid $VER" ] || return 1
+	# 解压出来的源码包要能自己重新构建出一模一样的成品
+	cp "$u/bugdroid" "$d/orig-bugdroid" && rm "$u/bugdroid" &&
+		(cd "$u" && ./build.sh script >/dev/null 2>&1) && cmp -s "$u/bugdroid" "$d/orig-bugdroid"
+}
+
+check '版本号：VERSION 与 --version 一致' version_ok
+check '--info 完整且内嵌掩码校验 OK' info_ok
+check '-w 24 严格 24 列' 'width_ok' 24
+check '-w 60 严格 60 列' 'width_ok' 60
+check '-w 200 严格 200 列' 'width_ok' 200
+check '无色输出无 ESC / 无多余空行 / 无行尾空格' plain_ok
+check '--color grant 不多出一行且带颜色码' grant_ok
+check '非法参数退出 2（含 --bindir 单用）' usage_err_ok
+check '--width= / -w 空值按参数错误退 2' empty_width_ok
+check '上下界钳制给 stderr 提示且不污染 stdout' clamp_ok
+check '终端报 0 列时回退 64 列' zero_cols_ok
+check '小终端自动宽度与 0 行诊断' auto_small_ok
+check 'dash / bash / bash --posix 输出逐字节一致' shells_ok
+check '源掩码：头 / 472 行 / 左右对称' mask_src_ok
+check '成品内嵌掩码与 src/mask.rle 一致' embedded_ok
+check '提交的成品与当前模板构建结果一致' fresh_ok
+check '内嵌掩码被截断退出 3（含 --info）' corrupt_ok
+check '完整性报错行号从 1 起' rownum_ok
+check '畸形游程 token 被拒绝' malformed_ok
+check '单文件：脱离一切外部文件、空环境也能跑' standalone_ok
+check '经软链调用照样能跑' symlink_ok
+check '居中：40/54/60/80/120 列画布左右对称且不越界' center_symmetric_ok
+check '居中绝不缩小尺寸：逐字节等于不居中版本' center_no_shrink_ok
+check '居中：画布超过终端列数时钳制且不折行' center_canvas_clamp_ok
+check '居中：-w N 严格 N 列且图像内容不变' center_explicit_ok
+check '居中：空值/非数字/超长/画布过窄都按参数错误处理' center_err_ok
+check '居中：--color grant 的 ESC 与重置码位置不变' center_color_ok
+check '对齐：--left 与原来的样子逐字节一致' align_left_ok
+check '对齐：--right 只平移且贴到可用画布右缘' align_right_ok
+check '对齐：三者互斥、重复幂等、不能配其它动作' align_conflict_ok
+check '对齐：画布参数不覆盖对齐模式' align_canvas_ok
+check '--bindir= 空值按参数错误退 2' empty_bindir_ok
+check '自定义 --bindir 不以 /bin 结尾仍清旧残留' custom_root_cleanup_ok
+check 'P0 相对 --bindir 不误删 cwd / 父目录' relative_bindir_safe_ok
+check 'P0 源码树内相对 --bindir 不清 usr/ share/' relative_in_srctree_ok
+check 'P1 README 无「--center 两侧留白」旧描述' readme_center_ok
+check 'P2 --canvas=0 / 00 给提示不静默回退' canvas_zero_ok
+check 'P2 --info 用 default 字段并报 installed' info_fields_ok
+check 'P3 安装自检失败回滚，不留坏 dest' install_verify_rollback_ok
+check '--install --bindir：真文件、自检、可重装、可卸载' install_bindir_ok
+check '--install Termux 默认落点 + 清 1.2.x 残留 + 卸载' install_termux_ok
+check '--install 经 PATH 直接调用（shebang）' install_by_name_ok
+check '--install 从管道运行被拒绝，不会复制系统 sh' install_pipe_refused_ok
+check '--install 目标不可写时干净报错' install_unwritable_ok
+check '损坏的脚本拒绝安装' install_corrupt_refused_ok
+check '源码树无 Python 文件，改带 Rust 生成器' no_python_ok
+check 'Rust 生成器零依赖编译、参数边界、有图则重生成比对' gen_mask_rust_ok
+check 'deb：仅 bin + man + doc，无维护者脚本，内容一致' deb_ok
+check '源码 zip：解压即装，且能自己重建成品' zip_ok
+
+printf '\n%s: %d passed, %d failed' "$(basename "$0")" "$pass" "$fail"
+[ "$skip" = 0 ] || printf ', %d skipped' "$skip"
+printf '\n'
+[ "$fail" = 0 ]
