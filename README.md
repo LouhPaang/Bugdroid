@@ -161,12 +161,12 @@ rustc -O -C strip=symbols --edition 2021 src/gen_mask.rs -o /tmp/gen_mask
 ```
 
 `src/android-logo.png` 不随仓库分发。使用该图像时，请遵守
-[NOTICE](NOTICE) 中的署名要求。
+[NOTICE.md](NOTICE.md) 中的署名要求。
 
 ## 许可
 
 -   源码、脚本、测试与文档：AGPL-3.0，见 [LICENSE.md](LICENSE.md)。
--   掩码数据与内嵌剪影：CC BY 3.0，见 [NOTICE](NOTICE)。
+-   掩码数据与内嵌剪影：CC BY 3.0，见 [NOTICE.md](NOTICE.md)。
 -   商标与命名规则：见 [TRADEMARKS.md](TRADEMARKS.md)。
 
 Fork 或改名时，请使用自己的名称与图标，并保留 `NOTICE` 中的署名行。
