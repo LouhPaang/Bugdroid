@@ -125,14 +125,14 @@ bugdroid --help           # 显示帮助
 
 ## 支持环境
 
-  环境                         状态
-  ---------------------------- ------------------------------------------
-  Termux（Android，aarch64）   已验证
-  Debian / Ubuntu / Kali       已验证
-  其他 Linux 发行版            预期可用，需 POSIX `sh` 与 `awk`
-  Android `adb shell`          预期可用，需 toybox `awk`
-  macOS                        尚未验证
-  Windows 原生终端             不支持；可通过 WSL、MSYS2 或 Cygwin 使用
+| 环境 | 状态 |
+|---|---|
+| Termux（Android，aarch64） | 已验证 |
+| Debian / Ubuntu / Kali | 已验证 |
+| 其他 Linux 发行版 | 预期可用，需 POSIX `sh` 与 `awk` |
+| Android `adb shell` | 预期可用，需 toybox `awk` |
+| macOS | 尚未验证 |
+| Windows 原生终端 | 不支持；可通过 WSL、MSYS2 或 Cygwin 使用 |
 
 ## 构建
 
