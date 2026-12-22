@@ -2,7 +2,7 @@
 
 This file states how bugdroid distances itself from Google LLC and other
 trademark holders. It is part of the repository's legal hygiene, alongside
-NOTICE and LICENSE.
+NOTICE.md and LICENSE.md.
 
 ## No affiliation
 

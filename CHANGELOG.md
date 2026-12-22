@@ -18,7 +18,7 @@
 - 相对 `--bindir` 依旧能安装，但不再清理任何相对根；需要清旧残留时退回默认绝对安装根
 
 ### 测试
-- `tests/smoke.sh` 增至 49 项
+- `tests/smoke.sh` 增至 50 项
 - 新增相对 `--bindir` 不误删 cwd / 父目录、源码树内相对安装不清 `usr/` `share/`、README 旧描述断言、`--canvas=0` 提示、`--info` 字段与 `installed` 路径
 - 新增把自检命令替换成 `false` 的变异副本，验证安装回滚的两处路径
 
