@@ -1,4 +1,4 @@
-# bugdroid
+# Bugdroid
 
 > **这是一个非官方的粉丝项目。** 与 Google LLC、Open Handset Alliance、Android Open Source
 > Project 均无关联，未获其赞助、认可或背书。详见 [NOTICE](NOTICE) 与
