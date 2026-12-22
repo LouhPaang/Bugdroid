@@ -117,34 +117,18 @@ bugdroid                     # 铺满当前终端（24–200 列自动钳制）
 bugdroid 92                  # 指定宽度
 bugdroid -w 56               # 选项形式
 bugdroid --width=120         # 等号形式
-bugdroid --left              # 居左（与不加选项相同）
-bugdroid --center            # 居中平移（尺寸不变）
-bugdroid --right             # 居右平移（尺寸不变）
+bugdroid --left              # 把画面水平居左
+bugdroid --center            # 把画面水平居中
+bugdroid --right             # 把画面水平居右
 bugdroid -w 40 --center      # 自己定 40 列宽，再居中
 bugdroid --center=60         # 指定 60 列画布（也可写 --canvas=60）
-bugdroid --color prohibit    # 强制无色（管道、日志、截图）
-bugdroid --color grant       # 强制上色（即使输出被重定向）
+bugdroid --color prohibit    # 强制无色
+bugdroid --color grant       # 强制上色
 bugdroid -c                  # -c 等同 --color grant
 bugdroid --info              # 运行环境信息
-bugdroid --version
-bugdroid --help
+bugdroid --version           # 显示版本
+bugdroid --help              # 显示帮助
 ```
-
-| 选项 | 说明 |
-|---|---|
-| `-w, --width N`、`--width=N` | 字符宽度，24–200，越界钳制并在 stderr 提示 |
-| `--left` | 居左，与不加选项逐字节相同 |
-| `--center` | 水平居中，只平移、尺寸不变 |
-| `--right` | 水平居右，只平移、尺寸不变 |
-| `--center=N`、`--canvas=N` | 指定画布宽度（上限为终端列数−1），三者通用 |
-| `--color grant`、`--color=grant`、`-c` | 强制开启颜色 |
-| `--color prohibit`、`--color=prohibit` | 强制关闭颜色 |
-| `-p, --plain`、`--no-color` | 等同 `--color prohibit` |
-| `--install`、`--uninstall` | 安装 / 卸载自己（见上） |
-| `--bindir DIR` | 与上面两项连用，指定目录 |
-| `--info` | 版本、默认安装目录、掩码校验、shell、awk、终端、locale |
-| `-V, --version` | 版本 |
-| `-h, --help` | 帮助 |
 
 宽度语义：
 
@@ -257,19 +241,6 @@ bugdroid-<版本>/
     ├── bugdroid.1.in   # man 页模板
     ├── control.in      # deb 控制文件模板
     └── copyright
-```
-
-## 关于 Google
-
-这是自己写着玩的小工具，跟 Google 没关系，也没有谁给我背书。
-
-但小绿人是 Google 的。Google 把这个形象按 CC BY 3.0 放了出来，
-允许复制和修改，只要带上下面这行字。
-
-```
-The Android robot is reproduced or modified from work created and shared
-by Google and used according to terms described in the Creative Commons
-3.0 Attribution License.
 ```
 
 ## License
