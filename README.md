@@ -43,8 +43,7 @@
 ```
 
 Bugdroid 是一个非官方粉丝项目，与 Google LLC、Open Handset Alliance 或
-Android Open Source Project 均无关联，也未获其赞助、认可或背书。详见
-[NOTICE](NOTICE) 与 [TRADEMARKS.md](TRADEMARKS.md)。
+Android Open Source Project 均无关联，也未获其赞助、认可或背书。
 
 ## 安装
 
