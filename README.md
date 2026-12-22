@@ -55,11 +55,11 @@ sh bugdroid --install
 
 安装程序会将文件复制到适合当前环境的目录：
 
-  环境        安装位置
-  ----------- ---------------------------
-  Termux      `$PREFIX/bin/bugdroid`
-  root 用户   `/usr/local/bin/bugdroid`
-  普通用户    `~/.local/bin/bugdroid`
+| 环境      | 安装位置                    |
+| ------- | ----------------------- |
+| Termux  | $PREFIX/bin/bugdroid    |
+| root 用户 | /usr/local/bin/bugdroid |
+| 普通用户    | ~/.local/bin/bugdroid   |
 
 也可以指定安装目录：
 
