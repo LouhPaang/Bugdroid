@@ -1,0 +1,6 @@
+dist/
+build/
+*.zip
+src/android-logo.png
+target/
+Cargo.lock
