@@ -1,14 +1,6 @@
 # Bugdroid
 
-> **这是一个非官方的粉丝项目。** 与 Google LLC、Open Handset Alliance、Android Open Source
-> Project 均无关联，未获其赞助、认可或背书。详见 [NOTICE](NOTICE) 与
-> [TRADEMARKS.md](TRADEMARKS.md)。
-
-把 Android™ 小绿人（Bugdroid）画进任何终端。**不是手敲的字符画**：掩码由 2014
-扁平版机器人形象位图逐像素采样而来，比例与真机形象一致。
-
-Android 是 Google LLC 的商标；机器人形象依 Creative Commons 3.0 Attribution
-授权使用，归属声明见 [NOTICE](NOTICE)。
+把 Android™ 小绿人画进终端。
 
 ```
                    █                       █
@@ -50,204 +42,131 @@ Android 是 Google LLC 的商标；机器人形象依 Creative Commons 3.0 Attri
                     ▀▀███▀▀         ▀▀███▀▀
 ```
 
+Bugdroid 是一个非官方粉丝项目，与 Google LLC、Open Handset Alliance 或
+Android Open Source Project 均无关联，也未获其赞助、认可或背书。详见
+[NOTICE](NOTICE) 与 [TRADEMARKS.md](TRADEMARKS.md)。
+
 ## 安装
 
-**只有一个文件：`bugdroid`。** 掩码就内嵌在里面，没有数据文件、没有软链、没有别的安装脚本。
+Bugdroid 的运行程序是单个文件 `bugdroid`。下载后运行：
 
-```sh
+``` sh
 sh bugdroid --install
 ```
 
-就这一行。它会把自己复制到 PATH 目录并自检：
+安装程序会将文件复制到适合当前环境的目录：
 
-| 环境 | 装到哪 |
-|---|---|
-| Termux | `$PREFIX/bin/bugdroid`（本来就在 `PATH`） |
-| root | `/usr/local/bin/bugdroid` |
-| 普通用户 | `~/.local/bin/bugdroid`（不在 `PATH` 时会告诉你要加的那一行） |
+  环境        安装位置
+  ----------- ---------------------------
+  Termux      `$PREFIX/bin/bugdroid`
+  root 用户   `/usr/local/bin/bugdroid`
+  普通用户    `~/.local/bin/bugdroid`
 
-想装到别处：`sh bugdroid --install --bindir ~/bin`。
+也可以指定安装目录：
+
+``` sh
+sh bugdroid --install --bindir ~/bin
+```
 
 卸载：
 
-```sh
-bugdroid --uninstall        # 或 sh bugdroid --uninstall
+``` sh
+bugdroid --uninstall
 ```
 
-拿到文件的方式不限：源码包解压后顶层就是 `bugdroid`；单独下载这一个文件也行
-（`curl -fLO <地址>/bugdroid`）。注意要**先存成文件再 `sh bugdroid --install`**，
-不支持 `curl … | sh`（脚本得有个文件才能复制自己，检测到管道会直接拒绝）。
+不想安装时，直接运行即可：
 
-**从 1.2.x 升级**：直接再跑一次 `sh bugdroid --install`。它会清掉旧版留下的
-`$PREFIX/usr` 双层目录、`share/bugdroid`、`share/man/man1/bugdroid.1` 和软链，
-不用先手动卸。
+``` sh
+sh bugdroid
+```
 
-### Debian / Ubuntu / Kali（想走包管理器）
+源码包解压后，顶层就有 `bugdroid`
+文件；也可以单独下载该文件。请先将文件保存到本地，再执行安装命令。Bugdroid
+需要从文件复制自身，因此不支持 `curl … | sh`。
 
-```sh
+### Debian、Ubuntu 与 Kali
+
+这些发行版也可以使用提供的 deb 包：
+
+``` sh
 sudo apt install ./bugdroid_<版本>_all.deb
 ```
 
-deb 里只有主程序、man 页和文档，没有任何 `postinst` / `postrm`。Termux 请用上面的
-`sh bugdroid --install`，不要对它用 `dpkg -i`（Termux 的 dpkg 会把 `./usr` 当成只读的 `/usr`）。
-
-### 不想安装
-
-```sh
-sh bugdroid            # 直接跑，一个文件就够
-```
-
-## 特性
-
-- 纯 POSIX `sh` + `awk`，**不依赖 Python**，Termux、Debian、Ubuntu、Android toybox 通吃。
-  构建期重新生成掩码的 `src/gen_mask.rs` 也已改为纯 Rust 标准库单文件，零 crate、零网络。
-- 单文件，约 27 KB；另有 `Architecture: all` 的 deb 可选。
-- `--left` / `--center` / `--right` 三种水平对齐：只平移、绝不缩小，尺寸由你用 `-w N` 决定。
-- 渲染前校验内嵌掩码：头声明的宽高、实际行数、每行游程的范围与顺序。
-  文件被截断或改坏时报错退出 3，安装也会拒绝，而不是默默画出半截机器人。
-- 半块字符（`▀ ▄ █`）配合 1:2 字符格，像素保持正方形，横向不变形。
-- 覆盖率按面积积分，边缘平滑；左右镜像对称化，消除位图抗锯齿的单边偏差。
-- 颜色三档：`auto` / `grant` / `prohibit`；`auto` 遵循 `NO_COLOR`、`TERM=dumb`、
-  非终端三种约定，`COLORTERM` 支持 truecolor 时用 24 位，否则 256 色。
+Termux 请使用上面的安装方式，不要用 `dpkg -i` 安装 deb 包。
 
 ## 用法
 
-```sh
-bugdroid                     # 铺满当前终端（24–200 列自动钳制）
-bugdroid 92                  # 指定宽度
-bugdroid -w 56               # 选项形式
-bugdroid --width=120         # 等号形式
-bugdroid --left              # 把画面水平居左
-bugdroid --center            # 把画面水平居中
-bugdroid --right             # 把画面水平居右
-bugdroid -w 40 --center      # 自己定 40 列宽，再居中
-bugdroid --center=60         # 指定 60 列画布（也可写 --canvas=60）
-bugdroid --color prohibit    # 强制无色
-bugdroid --color grant       # 强制上色
-bugdroid -c                  # -c 等同 --color grant
-bugdroid --info              # 运行环境信息
-bugdroid --version           # 显示版本
-bugdroid --help              # 显示帮助
+``` sh
+bugdroid                  # 使用终端宽度
+bugdroid 92               # 指定宽度
+bugdroid -w 56            # 指定宽度
+bugdroid --left           # 把画面水平居左
+bugdroid --center         # 把画面水平居中
+bugdroid --right          # 把画面水平居右
+bugdroid -w 40 --center   # 指定宽度，再把画面水平居中
+bugdroid --color prohibit # 强制无色
+bugdroid --color grant    # 强制上色
+bugdroid --info           # 显示环境
+bugdroid --version        # 显示版本
+bugdroid --help           # 显示帮助
 ```
 
-宽度语义：
+宽度也可以使用 `--width=120` 或 `--center=60` 的形式指定。显式宽度范围为
+24--200 列；省略宽度时，程序会根据终端尺寸自动调整。
 
-- 显式指定 `N` 就严格渲染 `N` 列，不再偷偷 `-1`；只有自动铺满终端时预留一列。
-- `24`–`200` 之外的显式值会钳制到边界，并在 **stderr** 给一行提示（stdout 仍是
-  干净的图形，可放心接管道）；自动宽度的钳制是设计行为，不提示。
-- `--width=`、`-w ''` 这类显式空值按参数错误退 2，不会静默回退成自动宽度。
-- 终端尺寸来源（`COLUMNS` / `stty size` / `tput cols`）若给出 `0`、非数字或
-  超大值，一律回退 64 列再预留一列。`adb shell` 与部分 Termux pty 会回 `0 0`，
-  裸跑 `bugdroid` 不会因此失败。
-- **折行风险**：`-w 92` 在 92 列终端上正好填满最后一列，部分终端实现会触发
-  行内折行。保守做法是省略宽度让它自动铺满，或自己写 `-w $((COLUMNS-1))`。
-  对齐选项本身不会让画面变小，单独 `--center` 并没有「两侧留白」效果（见下）。
+## 特性
 
-退出码解释：
-      `0` 正确
-      `1` 运行时错误
-      `2` 参数错误
-      `3` 掩码损坏
-      
-`--info` 示例：
+-   使用 POSIX `sh` 和 `awk`，运行时不依赖 Python。
+-   单文件运行，也提供 `Architecture: all` 的 Debian 包。
+-   支持左对齐、居中和右对齐。
+-   使用半块字符绘制图像，以保持像素比例。
+-   支持自动颜色、强制启用颜色和禁用颜色，并遵循 `NO_COLOR` 等终端约定。
+-   运行前会检查内嵌掩码；发现数据损坏时会报告错误。
 
-```
-bugdroid 1.3.6
-  binary    : /home/me/.local/bin/bugdroid
-  default   : /home/me/.local/bin
-  installed : /home/me/.local/bin/bugdroid
-  mask      : 内嵌 400x472，472 行 1279 段游程，校验 OK
-  shell     : dash
-  awk       : GNU Awk 5.1.0
-  terminal  : 92 列 x 40 行, 颜色 truecolor
-  locale    : zh_CN.UTF-8 (UTF-8 OK)
-```
+## 支持环境
 
-## 支持范围
-
-| 环境 | 状态 | 说明 |
-|---|---|---|
-| Termux (Android, aarch64) | 已验证 | `sh bugdroid --install` 装进 `$PREFIX/bin` |
-| Debian / Ubuntu / Kali | 已验证 | dash + gawk 与 dash + mawk 两种组合 |
-| 其他 Linux 发行版 | 预期可用 | 任意 POSIX sh + awk 即可 |
-| Android `adb shell` | 预期可用 | 需要 toybox `awk`（Android 12+ 多数具备） |
-| macOS | 未验证 | BSD awk 与 BSD 工具链理论上可行，未实测 |
-| Windows 原生终端 | 不支持 | 需 WSL / MSYS2 / Cygwin 之类的 POSIX 层 |
-
-运行时只用 `sh` 内建与 `awk`、`stty`/`tput`、`head`/`sed`/`cut` 这类基础工具；
-`--install` 另外用到 `cp`/`mv`/`chmod`/`mkdir`。
-
-## 比例（量自原图，按包围盒归一化）
-
-| 项目 | 数值 |
-|---|---|
-| 臂展 : 总高 | 0.847 |
-| 头宽 / 总宽 | 0.63 |
-| 头高 / 头宽 | 0.40（扁圆顶，不是半圆） |
-| 眼径 / 总宽 | 0.062 |
-| 双眼中心 | ±0.133 |
-| 颈缝 / 总高 | 0.0265 |
-| 腿宽 / 总宽 | 0.14 |
+  环境                         状态
+  ---------------------------- ------------------------------------------
+  Termux（Android，aarch64）   已验证
+  Debian / Ubuntu / Kali       已验证
+  其他 Linux 发行版            预期可用，需 POSIX `sh` 与 `awk`
+  Android `adb shell`          预期可用，需 toybox `awk`
+  macOS                        尚未验证
+  Windows 原生终端             不支持；可通过 WSL、MSYS2 或 Cygwin 使用
 
 ## 构建
 
-```sh
-./tests/smoke.sh          # 回归自检，不写源码树（安装类用例只写临时目录）
-./build.sh                # 生成 ./bugdroid、dist/*.deb、dist/*-src.zip
-./build.sh script         # 只生成 ./bugdroid（仅需 POSIX 工具，Termux 也行）
+``` sh
+./tests/smoke.sh
+./build.sh
 ```
 
-版本号只写在 `VERSION` 一个文件里。`./bugdroid` 是**生成物**：由 `src/bugdroid.in`
-（程序模板）和 `src/mask.rle`（掩码）合成，并随源码一起提交，这样解压源码包就能直接
-`sh bugdroid --install`。改程序请改 `src/bugdroid.in`，再 `./build.sh script`；
-测试会校验提交的 `bugdroid` 与当前模板一致。
+只生成可运行的 `bugdroid` 文件：
 
-掩码由 **`src/gen_mask.rs`** 从 `src/android-logo.png` 重新采样生成（该图不随仓库分发，
-请自行放置绿色 Android 机器人形象位图，并遵守 [NOTICE](NOTICE) 的署名行）。
-生成器是**纯 Rust 标准库单文件、零依赖、零网络**，不需要 Cargo，也不需要 Python：
+``` sh
+./build.sh script
+```
 
-```sh
+版本号由 `VERSION` 文件统一管理。`bugdroid` 是构建生成物；程序模板位于
+`src/bugdroid.in`，掩码数据位于 `src/mask.rle`。修改程序后，运行
+`./build.sh script` 重新生成文件。
+
+如需从原始 Android 机器人位图重新生成掩码，将图像放在
+`src/android-logo.png`，然后运行：
+
+``` sh
 rustc -O -C strip=symbols --edition 2021 src/gen_mask.rs -o /tmp/gen_mask
 /tmp/gen_mask --logo src/android-logo.png --out src/mask.rle
-./build.sh script                      # 重新内嵌
+./build.sh script
 ```
 
-自带 PNG 解码（CRC32 / zlib DEFLATE / 5 种行滤波 / 1·2·4·8 位深、
-灰度·RGB·调色板·灰度+alpha·RGBA、非隔行）与 Adler-32 校验；
-生成器会校验位图尺寸、包围盒、降采样倍率与左右对称，写出前再自检一次游程，
-并用临时文件 + `rename` 原子替换。默认参数就是上面两条路径，也可写
-`--logo=X` / `--out=X`。参数错误退 2，IO / 解码 / 自检失败退 1。
+`src/android-logo.png` 不随仓库分发。使用该图像时，请遵守
+[NOTICE](NOTICE) 中的署名要求。
 
-**输出与原先的 Python + Pillow 生成器逐字节一致**：用 11 种 PNG 变体
-（RGB / RGBA / L / LA / 调色板，含 1 位调色板、compress_level 0 与 9）
-对照过，掩码内容完全相同。运行时渲染器依旧是纯 `sh` + `awk`，不引入任何 Rust 依赖。
+## 许可
 
-## 目录结构
+-   源码、脚本、测试与文档：AGPL-3.0，见 [LICENSE.md](LICENSE.md)。
+-   掩码数据与内嵌剪影：CC BY 3.0，见 [NOTICE](NOTICE)。
+-   商标与命名规则：见 [TRADEMARKS.md](TRADEMARKS.md)。
 
-```
-bugdroid-<版本>/
-├── bugdroid            # 成品：单文件，可直接运行 / --install（生成物）
-├── VERSION             # 版本号唯一来源
-├── build.sh            # 生成 ./bugdroid，并按需打 deb / 源码 zip
-├── tests/smoke.sh      # 回归自检
-├── LICENSE.md          # AGPL-3.0 全文
-├── NOTICE              # 归属声明与许可边界（CC BY 3.0 署名行）
-├── TRADEMARKS.md       # 非官方声明、命名与贡献规则
-├── CHANGELOG.md
-└── src/
-    ├── bugdroid.in     # 程序模板（改这里）
-    ├── mask.rle        # 掩码 400x472
-    ├── gen_mask.rs     # 位图 -> 游程掩码（纯 Rust 标准库，零依赖）
-    ├── bugdroid.1.in   # man 页模板
-    ├── control.in      # deb 控制文件模板
-    └── copyright
-```
-
-## License
-
-- 源码、脚本、测试与文档：**AGPL-3.0**（GNU Affero General Public License v3.0），
-  见 [LICENSE.md](LICENSE.md)
-- 掩码数据与内嵌剪影：**CC BY 3.0**，见 [NOTICE](NOTICE)
-- 商标与命名规则：见 [TRADEMARKS.md](TRADEMARKS.md)
-
-Fork / 改名请自带名称与图标，并保留 `NOTICE` 里的署名行。
+Fork 或改名时，请使用自己的名称与图标，并保留 `NOTICE` 中的署名行。
