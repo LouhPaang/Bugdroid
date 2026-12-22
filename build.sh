@@ -60,7 +60,7 @@ do_deb() {
 	mkdir -p "$P/DEBIAN" "$P/usr/bin" "$P/usr/share/man/man1" "$P/usr/share/doc/bugdroid"
 	cp bugdroid "$P/usr/bin/bugdroid"
 	sed "s/@VERSION@/$VER/g" src/bugdroid.1.in | gzip -9n > "$P/usr/share/man/man1/bugdroid.1.gz"
-	cp README.md LICENSE.md "$P/usr/share/doc/bugdroid/"
+	cp README.md LICENSE.md NOTICE.md TRADEMARKS.md "$P/usr/share/doc/bugdroid/"
 	cp src/copyright "$P/usr/share/doc/bugdroid/copyright"
 	gzip -9nc CHANGELOG.md > "$P/usr/share/doc/bugdroid/changelog.gz"
 	normalize "$P"
@@ -86,7 +86,7 @@ do_zip() {
 	T=$STAGE/$NAME
 	mkdir -p "$T/src" "$T/tests"
 	cp README.md LICENSE.md CHANGELOG.md VERSION .gitignore build.sh bugdroid \
-		NOTICE TRADEMARKS.md "$T/"
+		NOTICE.md TRADEMARKS.md "$T/"
 	cp src/bugdroid.in src/bugdroid.1.in src/control.in src/copyright src/mask.rle src/gen_mask.rs "$T/src/"
 	cp tests/smoke.sh "$T/tests/"
 	# zip 会保存 Unix 权限位；统一后再打，避免把开发机的 777 / setgid 带进发布包
@@ -98,7 +98,7 @@ do_zip() {
 	(cd "$STAGE" && zip -qrX "$ROOT/dist/$NAME-src.zip" "$NAME")
 	# 自检：归档可读，必需文件齐全，官方位图未混入
 	unzip -t "dist/$NAME-src.zip" > /dev/null
-	for f in bugdroid build.sh VERSION LICENSE.md NOTICE TRADEMARKS.md \
+	for f in bugdroid build.sh VERSION LICENSE.md NOTICE.md TRADEMARKS.md \
 		src/bugdroid.in src/mask.rle src/gen_mask.rs src/copyright tests/smoke.sh; do
 		unzip -Z1 "dist/$NAME-src.zip" | grep -qx "$NAME/$f" || { echo "源码包缺少 $f" >&2; exit 1; }
 	done
