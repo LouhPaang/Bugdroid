@@ -1,5 +1,5 @@
 #!/bin/sh
-# bugdroid @VERSION@ - Android 小绿人在终端里的 1:1 渲染
+# bugdroid @VERSION@
 #
 # 单文件：掩码内嵌在本文件末尾，没有任何外部数据文件、软链或安装脚本。
 #   sh bugdroid --install      装到 PATH 里（Termux: $PREFIX/bin，其他: ~/.local/bin）
@@ -25,9 +25,9 @@ canvas_given=''     # 是否显式给过画布宽度（含空值）
 
 usage() {
 	cat <<EOF
-用法: $PROG [选项] [宽度]
+使用方式: $PROG [选项] [宽度]
 
-把官方 Android 标志（2014 扁平版小绿人）按原图比例渲染成终端字符画。
+把官方小绿人按原图比例渲染而来。
 
   -w, --width N          指定字符宽度（24-200，默认跟随终端）
   -p, --plain            等同 --color prohibit
@@ -35,42 +35,32 @@ usage() {
       --color MODE       颜色模式，MODE 只能是 grant 或 prohibit（也可写 --color=MODE）
                            grant     强制开启（即使输出被重定向）
                            prohibit  强制关闭
-      --left             居左（原来的样子，尺寸不变）
-      --center           把画面水平居中（只平移，尺寸不变）
-      --right            把画面水平居右（只平移，尺寸不变）
+      --left             把画面水平居左
+      --center           把画面水平居中
+      --right            把画面水平居右
       --center=N         指定画布宽度 N（也可写 --canvas=N），三者通用
       --info             打印版本、掩码校验、awk 实现、终端等运行环境信息
   -V, --version          显示版本
-  -h, --help             显示本帮助
+  -h, --help             显示帮助
 
-安装（本文件自带，无需 dpkg / ln -s / 其他脚本）:
+安装方式:
       --install          把自己复制到 PATH 目录，装完自检
       --uninstall        卸载，并清理 1.2.x 的旧残留
       --bindir DIR       与上面两项连用，指定安装目录
 
 颜色默认 auto：遵循 NO_COLOR、TERM=dumb、非终端三种情况下自动关闭；
                --color grant 可覆盖以上全部判断。
+
 宽度语义：显式指定 N 就严格渲染 N 列（不预留），在恰好 N 列的终端上
           可能触发行内折行；保守做法是省略宽度让它自动铺满，
           或自己写 -w \$((COLUMNS-1))。
-对齐语义：--left / --center / --right 只在每行左侧补空格做平移，
-          绝不改变画面宽度，三者互斥。--left 与不加选项逐字节相同。
-          画布默认取终端列数减一（为最后一列预留），--center=N 指定；
-          默认自动宽度已占满画布，故单独 --center / --right 无变化，
-          想看到留白请自己写 -w N --center / -w N --right。
-          总占宽不超过画布，不会触发行内折行。
-退出码: 0 正常, 1 安装/卸载失败, 2 参数错误, 3 内嵌掩码损坏（--info 发现异常时同样是 3）
 
-示例:
-  $PROG                  # 铺满当前终端
-  $PROG 92               # 92 列宽
-  $PROG --left           # 居左（与不加选项相同）
-  $PROG --center         # 居中平移（尺寸不变）
-  $PROG --right          # 居右平移（尺寸不变）
-  $PROG -w 40 --center   # 自己定 40 列宽，再居中
-  $PROG -w 40 --right    # 自己定 40 列宽，再居右
-  $PROG --color prohibit # 强制无色
-  sh $PROG --install     # 装到 PATH
+退出码解释:
+      0 正确
+      1 安装 / 卸载失败
+      2 参数错误
+      3 掩码损坏（内嵌掩码被截断或改坏）
+
 EOF
 }
 
