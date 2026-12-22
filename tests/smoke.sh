@@ -520,6 +520,28 @@ gen_mask_rust_ok() { # 有 rustc 时：零依赖编译、参数边界，有官�
 
 # ======================= 构建产物 =======================
 
+# 更新日志格式：概述 + 固定类别顺序 + 一条一行，不用粗体；最新版本须等于 VERSION
+changelog_ok() {
+	f=$ROOT/CHANGELOG.md
+	[ "$(sed -n 's/^## //p' "$f" | head -1)" = "$VER" ] || { printf '  最新版本不是 %s\n' "$VER"; return 1; }
+	out=$(awk '
+	BEGIN { split("新增 变更 移除 修复 安全 测试", c, " "); for (i = 1; i <= 6; i++) rank[c[i]] = i }
+	NR == 1 { if ($0 !~ /^# /) print "第 1 行必须是一级标题"; next }
+	/^$/ { next }
+	/^## / {
+		if (ver != "" && !sum) print ver " 缺一句话概述"
+		if ($0 !~ /^## [0-9]+\.[0-9]+\.[0-9]+$/) print NR ": 版本标题格式"
+		ver = $0; sum = 0; last = 0; next
+	}
+	/^### / { k = substr($0, 5); if (!(k in rank) || rank[k] <= last) print NR ": 类别 " k " 未知或顺序不对"; last = rank[k]; next }
+	/^- / { if ($0 ~ /\*\*/) print NR ": 条目含粗体"; next }
+	ver == "" { next }
+	last == 0 && !sum { sum = 1; next }
+	{ print NR ": 非条目行: " $0 }
+	END { if (ver != "" && !sum) print ver " 缺一句话概述" }' "$f")
+	[ -z "$out" ] || { printf '%s\n' "$out" | sed 's/^/  /'; return 1; }
+}
+
 deb_ok() {
 	command -v dpkg-deb >/dev/null 2>&1 || return 77
 	d=$(build_copy) || return 1
@@ -607,6 +629,7 @@ check '--install 目标不可写时干净报错' install_unwritable_ok
 check '损坏的脚本拒绝安装' install_corrupt_refused_ok
 check '源码树无 Python 文件，改带 Rust 生成器' no_python_ok
 check 'Rust 生成器零依赖编译、参数边界、有图则重生成比对' gen_mask_rust_ok
+check 'CHANGELOG 格式统一（概述 / 固定类别 / 一条一行）' changelog_ok
 check 'deb：仅 bin + man + doc，无维护者脚本，内容一致' deb_ok
 check '源码 zip：解压即装，且能自己重建成品' zip_ok
 
