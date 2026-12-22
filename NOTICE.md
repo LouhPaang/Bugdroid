@@ -1,4 +1,4 @@
-bugdroid — notices and attribution
+Bugdroid — notices and attribution
 ==================================
 
 bugdroid is an independent, unofficial project. It is not affiliated with,
