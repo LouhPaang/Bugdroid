@@ -3,7 +3,7 @@
 bugdroid \- render the Android mascot in a terminal
 .SH SYNOPSIS
 .B bugdroid
-[\fIOPTIONS\fR] [\fIwidth\fR]
+[\fIOPTIONS\fR]
 .br
 .B sh bugdroid \-\-install
 [\fB\-\-bindir\fR \fIDIR\fR]
@@ -18,15 +18,27 @@ Each character cell holds two square sample points, which compensates for
 the 1:2 width-to-height ratio of a terminal cell and prevents horizontal
 stretching.
 .SH OPTIONS
+Only long option names are accepted; short options and positional
+arguments are rejected. A bare width such as \fBbugdroid 92\fR exits 2
+with \fILength or width must be specified.\fR on stderr.
 .TP
-.BR \-w ", " \-\-width " " \fIN\fR
+.BR \-\-width " " \fIN\fR
 Render exactly \fIN\fR characters wide. Values below 24 or above 200 are
 clamped with a notice on stderr. Defaults to the current terminal width
-minus one column. An empty value (\fB\-\-width=\fR, \fB\-w ''\fR) is a usage
-error, not a request for the default.
+minus one column. An empty value (\fB\-\-width=\fR, \fB\-\-width ''\fR) is a
+usage error, not a request for the default.
 .TP
 .BR \-\-width= \fIN\fR
 Same as \fB\-\-width \fIN\fR.
+.TP
+.BR \-\-length " " \fIN\fR
+Render \fIN\fR character rows. The width is derived from the embedded mask's
+aspect ratio and then clamped to 24..200 with the same notice on stderr.
+Mutually exclusive with \fB\-\-width\fR; an empty, non\-numeric or overly
+long value is a usage error.
+.TP
+.BR \-\-length= \fIN\fR
+Same as \fB\-\-length \fIN\fR.
 .TP
 .B \-\-left
 Left-align: the original layout, byte-for-byte identical to running without
@@ -38,13 +50,13 @@ translation: the width is \fBnever\fR changed, so the picture keeps exactly
 the size it would have without this option. Since the default automatic
 width already fills the canvas, there is no room to shift and the output is
 byte-for-byte identical to the unaligned one. To get visible margins,
-choose the width explicitly, e.g. \fBbugdroid \-w 40 \-\-center\fR.
+choose the width explicitly, e.g. \fBbugdroid \-\-width 40 \-\-center\fR.
 .TP
 .B \-\-right
 Right-align: same pure translation as \fB\-\-center\fR, with the picture
 placed against the right edge of the canvas. The width is never changed.
-Use \fB\-w \fIN\fR to leave visible space on the left, e.g.
-\fBbugdroid \-w 40 \-\-right\fR.
+Use \fB\-\-width \fIN\fR to leave visible space on the left, e.g.
+\fBbugdroid \-\-width 40 \-\-right\fR.
 .TP
 .BR \-\-center= \fIN\fR ", " \-\-canvas= \fIN\fR
 Use a canvas \fIN\fR columns wide, clamped to the terminal width minus one
@@ -62,12 +74,6 @@ narrower than the picture, a notice goes to stderr and the picture is not
 shifted (its size is unchanged). Alignment and canvas options are only valid
 for rendering, not for \fB\-\-info\fR, \fB\-\-install\fR or
 \fB\-\-uninstall\fR.
-.TP
-.BR \-p ", " \-\-plain ", " \-\-no\-color
-Equivalent to \fB\-\-color prohibit\fR.
-.TP
-.B \-c
-Equivalent to \fB\-\-color grant\fR.
 .TP
 .BR \-\-color " " \fIMODE\fR
 Also accepts \fB\-\-color=\fIMODE\fR.
@@ -96,10 +102,10 @@ Remove the installed copy and the 1.2.x leftovers.
 .BR \-\-bindir " " \fIDIR\fR
 Install into or uninstall from \fIDIR\fR instead of the default.
 .TP
-.BR \-V ", " \-\-version
+.B \-\-version
 Print the version and exit.
 .TP
-.BR \-h ", " \-\-help
+.B \-\-help
 Print usage and exit.
 .SH EXIT STATUS
 .TP
@@ -110,9 +116,9 @@ Success.
 \fB\-\-install\fR or \fB\-\-uninstall\fR failed.
 .TP
 .B 2
-Usage error: unknown option, missing option argument, invalid width, invalid
-canvas width, conflicting alignment options, or an option used with the
-wrong action.
+Usage error: unknown option, missing option argument, invalid width,
+invalid length, conflicting dimensions, invalid canvas width, conflicting
+alignment options, or an option used with the wrong action.
 .TP
 .B 3
 The embedded mask failed the integrity check (header geometry, row count,
@@ -140,7 +146,7 @@ On Termux, selects the install directory for \fB\-\-install\fR.
 .PP
 .nf
 bugdroid                    # fill the current terminal
-bugdroid 92                 # 92 columns wide
+bugdroid --length 30 --color prohibit
 bugdroid --width 56 --color prohibit
 bugdroid --info
 sh bugdroid --install       # copy to PATH
@@ -151,6 +157,8 @@ non\-terminal check; \fB\-\-color prohibit\fR overrides everything.
 .PP
 An explicit width of \fIN\fR fills the last column of an \fIN\fR\-column
 terminal, which some terminal implementations wrap. Omit the width, or use
-\fB\-w $((COLUMNS\-1))\fR, if that matters.
+\fB\-\-width $((COLUMNS\-1))\fR, if that matters.
+.PP
+\fB\-\-width\fR and \fB\-\-length\fR cannot be combined.
 .SH AUTHOR
 Louh Paang.

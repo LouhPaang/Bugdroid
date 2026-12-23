@@ -37,7 +37,7 @@ build_script() { # 输出路径
 	chmod 0755 "$1"
 	# 构建冒烟：语法、渲染、内嵌掩码校验
 	sh -n "$1"
-	sh "$1" -w 40 --color prohibit > /dev/null
+	sh "$1" --width 40 --color prohibit > /dev/null
 	sh "$1" --info > /dev/null
 }
 

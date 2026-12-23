@@ -1,11 +1,33 @@
 # Changelog
 
+## 1.3.6
+
+命令行收紧为只接受全称选项，取消位置参数宽度（不兼容旧写法），并新增 `--length`。
+
+### 新增
+- `--length N` / `--length=N`：按输出行数指定大小，由内嵌掩码的宽高比反推宽度，再套用与 `--width` 相同的 24–200 钳制
+- `--length` 与 `--width` 互斥；空值、非数字、超长数字一律退 2
+
+### 变更
+- `--width` / `--width=N` 成为唯一指定宽度的方式
+- `--help` 的用法行去掉 `[宽度]`，尺寸语义段补上长度说明
+- 帮助、man 页、README、构建冒烟与源码包自检统一改用全称写法
+
+### 移除
+- 短选项 `-V`、`-h`、`-p`、`-c`、`-w` 与别名 `--plain`、`--no-color`；输入一律按未知参数退 2，不给迁移提示
+- 位置参数形式的宽度：`bugdroid 92` 现在直接退 2，stderr 提示 `Length or width must be specified.`
+
+### 测试
+- `tests/smoke.sh` 增至 57 项
+- 新增裸位置参数的报错文案、短选项全部被拒绝、`--help` 与文档只列全称的用例
+- 新增 `--length` 反推宽度、`--length=N` 与 `--length N` 等价、长度与宽度互斥、长度非法值的用例
+
 ## 1.3.5
 
 修掉一组安装 / 诊断边角，其中 P0 是会误删文件的安全问题。
 
 ### 变更
-- `--info` 的 `install` 字段改名 `default`（它确实只是默认落点），新增 `installed` 行显示 `command -v bugdroid` 的实际路径，找不到则显示 `(未在 PATH 中找到)`；man 页与 README 示例同步
+- `--info` 的 `install` 字段改名 `default`，新增 `installed` 行显示 `command -v bugdroid` 的实际路径，找不到则显示 `(未在 PATH 中找到)`；man 页与 README 示例同步
 
 ### 修复
 - `--canvas=0`（含 `0` / `00`）不再静默回退为终端可用列数：与超上限钳制一样向 stderr 提示「画布 N 列无效，已钳制为 X」，stdout 不受污染
@@ -13,7 +35,7 @@
 - README 前后矛盾：删掉 1.3.2 改语义后残留的「直接用 `--center`（两侧留白，永远不会填满最后一列）」，改为指向「看不出变化」的正确描述；折行风险段只保留省略宽度 / `-w $((COLUMNS-1))`
 
 ### 安全
-- 修复相对 `--bindir` 误删当前目录（P0）：`install_root("./bin")` 返回 `"."`，`cleanup_legacy "."` 于是在 cwd 执行删除，`../bin` 更会伸到父目录
+- 修复相对 `--bindir` 误删当前目录：`install_root("./bin")` 返回 `"."`，`cleanup_legacy "."` 于是在 cwd 执行删除，`../bin` 更会伸到父目录
 - `install_root` 现在只接受以 `/bin` 结尾的绝对路径，`cleanup_legacy` 另加 `/*` 前置判断作双保险
 - 相对 `--bindir` 依旧能安装，但不再清理任何相对根；需要清旧残留时退回默认绝对安装根
 

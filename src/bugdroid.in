@@ -15,6 +15,8 @@ TERMUX_PREFIX=/data/data/com.termux/files/usr
 
 cols=''
 cols_given=''       # 是否显式给过宽度（含空值），用于区分"没写"和"写了空串"
+length=''
+length_given=''     # 是否显式给过长度（行数，含空值）
 color_mode='auto'   # auto | grant | prohibit
 action=render       # render | info | install | uninstall
 bindir=''           # --bindir 指定的安装目录
@@ -25,35 +27,35 @@ canvas_given=''     # 是否显式给过画布宽度（含空值）
 
 usage() {
 	cat <<EOF
-使用方式: $PROG [选项] [宽度]
+使用方式: $PROG [选项]
 
 把官方小绿人按原图比例渲染而来。
 
-  -w, --width N          指定字符宽度（24-200，默认跟随终端）
-  -p, --plain            等同 --color prohibit
-  -c                     等同 --color grant
-      --color MODE       颜色模式，MODE 只能是 grant 或 prohibit（也可写 --color=MODE）
-                           grant     强制开启（即使输出被重定向）
+      --width N          指定宽度
+      --length N         指定长度
+      --color MODE       调整颜色，MODE 只能是 grant 或 prohibit
+                           grant     强制开启
                            prohibit  强制关闭
       --left             把画面水平居左
       --center           把画面水平居中
       --right            把画面水平居右
       --center=N         指定画布宽度 N（也可写 --canvas=N），三者通用
       --info             打印版本、掩码校验、awk 实现、终端等运行环境信息
-  -V, --version          显示版本
-  -h, --help             显示帮助
+      --version          显示版本
+      --help             显示帮助
 
 安装方式:
-      --install          把自己复制到 PATH 目录，装完自检
-      --uninstall        卸载，并清理 1.2.x 的旧残留
-      --bindir DIR       与上面两项连用，指定安装目录
+      --install          安装
+      --uninstall        卸载
+      --bindir DIR       与上面两项连用
 
 颜色默认 auto：遵循 NO_COLOR、TERM=dumb、非终端三种情况下自动关闭；
                --color grant 可覆盖以上全部判断。
 
-宽度语义：显式指定 N 就严格渲染 N 列（不预留），在恰好 N 列的终端上
-          可能触发行内折行；保守做法是省略宽度让它自动铺满，
-          或自己写 -w \$((COLUMNS-1))。
+尺寸语义：--width N 就严格渲染 N 列（不预留）；--length N 渲染 N 行，
+          宽度按原图比例反推后再按 24-200 钳制。两者互斥。
+          在恰好 N 列的终端上可能触发行内折行；保守做法是省略尺寸让它
+          自动铺满，或自己写 --width \$((COLUMNS-1))。
 
 退出码解释:
       0 正确
@@ -84,8 +86,8 @@ set_align() { # 三种对齐互斥，重复给同一个视为幂等
 parse_args() {
 	while [ $# -gt 0 ]; do
 		case $1 in
-		-h | --help) usage; exit 0 ;;
-		-V | --version) echo "$PROG $VERSION"; exit 0 ;;
+		--help) usage; exit 0 ;;
+		--version) echo "$PROG $VERSION"; exit 0 ;;
 		--info) action=info; shift ;;
 		--install) action=install; shift ;;
 		--uninstall) action=uninstall; shift ;;
@@ -101,12 +103,14 @@ parse_args() {
 			# --center=N 是 1.3.1 起的历史写法：单独用时等价于 --center 加画布
 			[ -n "$align" ] || align=center
 			shift ;;
-		-w | --width)
-			[ $# -ge 2 ] || die "$1 需要一个宽度参数"
+		--width)
+			[ $# -ge 2 ] || die "--width 需要一个宽度参数"
 			cols=$2; cols_given=1; shift 2 ;;
 		--width=*) cols=${1#*=}; cols_given=1; shift ;;
-		-p | --plain | --no-color) color_mode='prohibit'; shift ;;
-		-c) color_mode='grant'; shift ;;
+		--length)
+			[ $# -ge 2 ] || die "--length 需要一个长度参数"
+			length=$2; length_given=1; shift 2 ;;
+		--length=*) length=${1#*=}; length_given=1; shift ;;
 		--color | --color=*)
 			if [ "$1" = '--color' ]; then
 				[ $# -ge 2 ] || die "--color 需要 grant 或 prohibit"
@@ -118,10 +122,13 @@ parse_args() {
 			grant | prohibit) color_mode=$opt ;;
 			*) die "--color 只接受 grant 或 prohibit，收到 '$opt'" ;;
 			esac ;;
-		[0-9]*) cols=$1; cols_given=1; shift ;;
+		[0-9]*) die "Length or width must be specified." ;;
 		*) die "未知参数 '$1'（用 --help 查看用法）" ;;
 		esac
 	done
+	if [ -n "$cols_given" ] && [ -n "$length_given" ]; then
+		die "--length 与 --width 不能同时使用"
+	fi
 	if [ -n "$bindir" ] && [ "$action" != install ] && [ "$action" != uninstall ]; then
 		die "--bindir 只能与 --install / --uninstall 连用"
 	fi
@@ -453,22 +460,42 @@ warn_clamp() {
 	printf '%s: 宽度 %s 超出 24-200，已钳制为 %s\n' "$PROG" "$1" "$2" >&2
 }
 
+# 从内嵌掩码读出宽高（run_awk check 输出 "WxH 行数 游程数"）
+mask_dims() {
+	chk=$(run_awk check) || fail "内嵌掩码损坏，无法确定几何尺寸"
+	set -- $chk
+	wh=$1
+	printf '%s %s' "${wh%x*}" "${wh#*x}"
+}
+
+clamp_cols() {
+	# 超长数字会让 [ -gt 200 ] 溢出，先按上界钳制
+	if [ ${#cols} -gt 6 ]; then
+		warn_clamp "$cols" 200
+		cols=200
+	elif [ "$cols" -lt 24 ]; then
+		warn_clamp "$cols" 24
+		cols=24
+	elif [ "$cols" -gt 200 ]; then
+		warn_clamp "$cols" 200
+		cols=200
+	fi
+}
+
 normalize_width() {
-	if [ -n "$cols_given" ]; then
-		# 显式给过就是显式：连 --width= / -w '' 也按参数错误处理，
-		# 不能静默回退成自动宽度（否则和 -w abc 退 2 的态度不一致）。
+	if [ -n "$length_given" ]; then
+		case $length in '' | *[!0-9]*) die "长度必须是数字，收到 '$length'" ;; esac
+		[ ${#length} -le 6 ] || die "长度必须是数字，收到 '$length'"
+		set -- $(mask_dims)
+		mw=$1; mh=$2
+		# rows = round(cols*MH/MW/2) 的反解：cols = round(2*length*MW/MH)
+		cols=$(( (2 * length * mw + mh / 2) / mh ))
+		clamp_cols
+	elif [ -n "$cols_given" ]; then
+		# 显式给过就是显式：连 --width= / --length= 的空值也按参数错误处理，
+		# 不能静默回退成自动宽度（否则和 --width=abc 退 2 的态度不一致）。
 		case $cols in '' | *[!0-9]*) die "宽度必须是数字，收到 '$cols'" ;; esac
-		# 超长数字会让 [ -gt 200 ] 溢出，先按上界钳制
-		if [ ${#cols} -gt 6 ]; then
-			warn_clamp "$cols" 200
-			cols=200
-		elif [ "$cols" -lt 24 ]; then
-			warn_clamp "$cols" 24
-			cols=24
-		elif [ "$cols" -gt 200 ]; then
-			warn_clamp "$cols" 200
-			cols=200
-		fi
+		clamp_cols
 		# 显式宽度严格按数值渲染，不再偷偷 -1
 	else
 		# 自动铺满：term_cols 已保证是正整数，再预留一列避免行尾折行。
@@ -482,7 +509,7 @@ normalize_width() {
 
 align_pad=0
 # 对齐只做水平平移，绝不改变 cols：画面尺寸完全沿用原有宽度语义
-#（自动 = 终端列数-1；显式 -w N 严格 N 列）。画布默认取终端列数减一，
+#（自动 = 终端列数-1；显式 --width N 严格 N 列）。画布默认取终端列数减一，
 # --center=N / --canvas=N 指定，超过上限时钳制，为最后一列预留余量，
 # 这样 --right 贴到画布右缘也不会填满终端最后一列而触发折行。
 # pad 只加在左侧：left=0、center=(c-cols)/2、right=c-cols。

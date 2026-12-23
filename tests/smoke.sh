@@ -76,34 +76,34 @@ info_ok() {
 }
 
 width_ok() {
-	[ "$(sh "$BIN" -w "$1" --color prohibit | maxw)" = "$1" ]
+	[ "$(sh "$BIN" --width "$1" --color prohibit | maxw)" = "$1" ]
 }
 
 plain_ok() {
-	o=$(sh "$BIN" -w 30 --color prohibit; printf 'X')
+	o=$(sh "$BIN" --width 30 --color prohibit; printf 'X')
 	case $o in *"$ESC"*) return 1 ;; esac
 	case $o in *"$nl$nl"X) return 1 ;; esac   # 末尾多打了一个空行
 	printf '%s' "$o" | awk '/[ ]$/ { bad = 1 } END { exit bad }'
 }
 
 grant_ok() {
-	g=$(sh "$BIN" -w 30 --color grant | awk 'END { print NR }')
-	p=$(sh "$BIN" -w 30 --color prohibit | awk 'END { print NR }')
+	g=$(sh "$BIN" --width 30 --color grant | awk 'END { print NR }')
+	p=$(sh "$BIN" --width 30 --color prohibit | awk 'END { print NR }')
 	[ "$g" = "$p" ] || return 1
-	sh "$BIN" -w 30 --color grant | od -An -tx1 | grep -q '1b'
+	sh "$BIN" --width 30 --color grant | od -An -tx1 | grep -q '1b'
 }
 
 usage_err_ok() {
 	sh "$BIN" --color maybe >/dev/null 2>&1; a=$?
-	sh "$BIN" -w abc >/dev/null 2>&1; b=$?
+	sh "$BIN" --width abc >/dev/null 2>&1; b=$?
 	sh "$BIN" --bogus >/dev/null 2>&1; c=$?
-	sh "$BIN" -w 40 --bindir "$TMP/x" >/dev/null 2>&1; e=$?   # --bindir 只能配 --install
+	sh "$BIN" --width 40 --bindir "$TMP/x" >/dev/null 2>&1; e=$?   # --bindir 只能配 --install
 	[ "$a" = 2 ] && [ "$b" = 2 ] && [ "$c" = 2 ] && [ "$e" = 2 ]
 }
 
 empty_width_ok() {
 	sh "$BIN" --width= >/dev/null 2>&1; a=$?
-	sh "$BIN" -w '' >/dev/null 2>&1; b=$?
+	sh "$BIN" --width '' >/dev/null 2>&1; b=$?
 	sh "$BIN" --width=abc >/dev/null 2>&1; c=$?
 	[ "$a" = 2 ] && [ "$b" = 2 ] && [ "$c" = 2 ]
 }
@@ -111,7 +111,7 @@ empty_width_ok() {
 clamp_ok() {
 	for pair in '10:24' '0:24' '201:200' '99999999999999999999:200'; do
 		w=${pair%%:*}; want=${pair##*:}
-		sh "$BIN" -w "$w" --color prohibit >"$TMP/clamp.out" 2>"$TMP/clamp.err" || return 1
+		sh "$BIN" --width "$w" --color prohibit >"$TMP/clamp.out" 2>"$TMP/clamp.err" || return 1
 		grep -q '已钳制' "$TMP/clamp.err" || return 1
 		grep -q '已钳制' "$TMP/clamp.out" && return 1
 		got=$(maxw < "$TMP/clamp.out")
@@ -136,12 +136,12 @@ auto_small_ok() {
 }
 
 shells_ok() { # 不同 shell 输出必须逐字节一致
-	ref=$(sh "$BIN" -w 70 -p | md5sum)
+	ref=$(sh "$BIN" --width 70 --color prohibit | md5sum)
 	for s in dash bash; do
 		command -v "$s" >/dev/null 2>&1 || continue
-		[ "$("$s" "$BIN" -w 70 -p | md5sum)" = "$ref" ] || { printf '  %s 输出不同\n' "$s"; return 1; }
+		[ "$("$s" "$BIN" --width 70 --color prohibit | md5sum)" = "$ref" ] || { printf '  %s 输出不同\n' "$s"; return 1; }
 	done
-	command -v bash >/dev/null 2>&1 && { [ "$(bash --posix "$BIN" -w 70 -p | md5sum)" = "$ref" ] || return 1; }
+	command -v bash >/dev/null 2>&1 && { [ "$(bash --posix "$BIN" --width 70 --color prohibit | md5sum)" = "$ref" ] || return 1; }
 	return 0
 }
 
@@ -174,20 +174,20 @@ fresh_ok() { # 提交的成品必须是模板 + 掩码当前能生成的结果
 
 corrupt_ok() { # 截断 -> 3，--info 也要 3
 	mutate "$TMP/cut.sh" cut
-	sh "$TMP/cut.sh" -w 30 >/dev/null 2>&1; a=$?
+	sh "$TMP/cut.sh" --width 30 >/dev/null 2>&1; a=$?
 	sh "$TMP/cut.sh" --info >/dev/null 2>&1; b=$?
 	[ "$a" = 3 ] && [ "$b" = 3 ]
 }
 
 rownum_ok() { # 报错行号从 1 起：数据区第 3 行 -> "第 3 行"
 	mutate "$TMP/bad3.sh" bad3
-	sh "$TMP/bad3.sh" -w 30 >/dev/null 2>"$TMP/rownum.err"; a=$?
+	sh "$TMP/bad3.sh" --width 30 >/dev/null 2>"$TMP/rownum.err"; a=$?
 	[ "$a" = 3 ] && grep -q '第 3 行游程非法' "$TMP/rownum.err"
 }
 
 malformed_ok() { # 畸形 token 不能被 split("-") 蒙混过关
 	mutate "$TMP/tok3.sh" token3
-	sh "$TMP/tok3.sh" -w 30 >/dev/null 2>&1
+	sh "$TMP/tok3.sh" --width 30 >/dev/null 2>&1
 	[ $? = 3 ]
 }
 
@@ -195,7 +195,7 @@ standalone_ok() { # 单文件：孤零零一份，不依赖任何数据文件 / 
 	rm -rf "$TMP/alone" && mkdir -p "$TMP/alone"
 	cp "$BIN" "$TMP/alone/bugdroid"
 	(cd "$TMP/alone" && env -i PATH=/usr/bin:/bin HOME=/nonexistent PREFIX=/nonexistent \
-		sh ./bugdroid -w 40 -p) | grep -q '█' &&
+		sh ./bugdroid --width 40 --color prohibit) | grep -q '█' &&
 	(cd "$TMP/alone" && env -i PATH=/usr/bin:/bin HOME=/nonexistent sh ./bugdroid --info) |
 		grep -q '校验 OK'
 }
@@ -203,7 +203,7 @@ standalone_ok() { # 单文件：孤零零一份，不依赖任何数据文件 / 
 symlink_ok() { # 软链调用不再需要任何解析：照样能跑
 	rm -rf "$TMP/lnk" && mkdir -p "$TMP/lnk"
 	cp "$BIN" "$TMP/lnk/real" && ln -s real "$TMP/lnk/alias"
-	sh "$TMP/lnk/alias" -w 30 -p | grep -q '█'
+	sh "$TMP/lnk/alias" --width 30 --color prohibit | grep -q '█'
 }
 
 # ======================= 对齐 =======================
@@ -224,10 +224,10 @@ center_geom() { # 画布宽度 输出文件
 	END { exit bad }' "$2"
 }
 
-center_symmetric_ok() { # 显式 -w 定尺寸，再按可用画布（列数-1）居中
+center_symmetric_ok() { # 显式 --width 定尺寸，再按可用画布（列数-1）居中
 	for c in 40 54 60 80 120; do
 		cv=$((c - 1))
-		COLUMNS=$c sh "$BIN" -w 24 --center --canvas="$cv" --color prohibit > "$TMP/c.out" || return 1
+		COLUMNS=$c sh "$BIN" --width 24 --center --canvas="$cv" --color prohibit > "$TMP/c.out" || return 1
 		center_geom "$cv" "$TMP/c.out" || { printf '  画布 %s 不对称\n' "$cv"; return 1; }
 	done
 }
@@ -249,9 +249,9 @@ center_canvas_clamp_ok() { # 画布超过终端可用列数时钳制，不折行
 	awk '{ gsub(/█|▀|▄/, "#"); if (length($0) > m) m = length($0) } END { exit !(m <= 53) }' "$TMP/ccl.out"
 }
 
-center_explicit_ok() { # -w N --center 严格 N 列居中，图像内容与不居中时逐字节相同
-	sh "$BIN" -w 40 --color prohibit > "$TMP/ce.plain"
-	sh "$BIN" -w 40 --center=60 --color prohibit > "$TMP/ce.out" || return 1
+center_explicit_ok() { # --width N --center 严格 N 列居中，图像内容与不居中时逐字节相同
+	sh "$BIN" --width 40 --color prohibit > "$TMP/ce.plain"
+	sh "$BIN" --width 40 --center=60 --color prohibit > "$TMP/ce.out" || return 1
 	center_geom 60 "$TMP/ce.out" || return 1
 	# 每行去掉左侧 10 列缩进后，应与不居中版本完全一致
 	awk '{ print substr($0, 11) }' "$TMP/ce.out" > "$TMP/ce.strip"
@@ -265,17 +265,17 @@ center_err_ok() {
 	sh "$BIN" --center=99999999999999999999 >/dev/null 2>&1; d=$?
 	[ "$a" = 2 ] && [ "$b" = 2 ] && [ "$c" = 2 ] && [ "$d" = 2 ] || return 1
 	# 画布窄于画面：stderr 提示，stdout 不被污染，pad 归零
-	sh "$BIN" -w 40 --center=30 --color prohibit > "$TMP/cne.out" 2> "$TMP/cne.err" || return 1
+	sh "$BIN" --width 40 --center=30 --color prohibit > "$TMP/cne.out" 2> "$TMP/cne.err" || return 1
 	grep -q '无法对齐' "$TMP/cne.err" || return 1
 	grep -q '无法对齐' "$TMP/cne.out" && return 1
 	[ "$(maxw < "$TMP/cne.out")" = 40 ]
 }
 
 center_color_ok() {
-	sh "$BIN" --center=60 -w 40 --color grant > "$TMP/cc.out" || return 1
+	sh "$BIN" --center=60 --width 40 --color grant > "$TMP/cc.out" || return 1
 	head -1 "$TMP/cc.out" | od -An -tx1 | grep -q '1b' || return 1
 	tail -1 "$TMP/cc.out" | cat -v | grep -q '\^\[\[0m' || return 1
-	[ "$(sh "$BIN" --center=60 -w 40 -p | awk 'END { print NR }')" = "$(awk 'END { print NR }' "$TMP/cc.out")" ]
+	[ "$(sh "$BIN" --center=60 --width 40 --color prohibit | awk 'END { print NR }')" = "$(awk 'END { print NR }' "$TMP/cc.out")" ]
 }
 
 align_left_ok() { # --left 就是原来的样子，逐字节一致
@@ -284,15 +284,15 @@ align_left_ok() { # --left 就是原来的样子，逐字节一致
 		COLUMNS=$c sh "$BIN" --left --color prohibit > "$TMP/al.out" || return 1
 		cmp -s "$TMP/al.plain" "$TMP/al.out" || return 1
 		# 显式宽度下 --left 也不能偷偷加缩进
-		COLUMNS=$c sh "$BIN" -w 40 --color prohibit > "$TMP/al2.plain" || return 1
-		COLUMNS=$c sh "$BIN" -w 40 --left --color prohibit > "$TMP/al2.out" || return 1
+		COLUMNS=$c sh "$BIN" --width 40 --color prohibit > "$TMP/al2.plain" || return 1
+		COLUMNS=$c sh "$BIN" --width 40 --left --color prohibit > "$TMP/al2.out" || return 1
 		cmp -s "$TMP/al2.plain" "$TMP/al2.out" || return 1
 	done
 }
 
 align_right_ok() { # --right 只平移：去掉缩进后图像逐字节不变，且贴到可用画布右缘
-	COLUMNS=54 sh "$BIN" -w 40 --color prohibit > "$TMP/ar.plain" || return 1
-	COLUMNS=54 sh "$BIN" -w 40 --right --color prohibit > "$TMP/ar.out" || return 1
+	COLUMNS=54 sh "$BIN" --width 40 --color prohibit > "$TMP/ar.plain" || return 1
+	COLUMNS=54 sh "$BIN" --width 40 --right --color prohibit > "$TMP/ar.out" || return 1
 	# 可用画布 53，pad = 53-40 = 13
 	awk '{ print substr($0, 14) }' "$TMP/ar.out" > "$TMP/ar.strip"
 	cmp -s "$TMP/ar.strip" "$TMP/ar.plain" || return 1
@@ -317,10 +317,10 @@ align_conflict_ok() { # 三者互斥，重复同一个幂等；对齐不能配�
 }
 
 align_canvas_ok() { # 画布参数不覆盖对齐模式：--right --canvas=N 仍是居右
-	COLUMNS=80 sh "$BIN" -w 40 --right --canvas=60 --color prohibit > "$TMP/ac.out" || return 1
-	# 画布 60，pad = 20；去掉缩进与 -w 40 原图一致
+	COLUMNS=80 sh "$BIN" --width 40 --right --canvas=60 --color prohibit > "$TMP/ac.out" || return 1
+	# 画布 60，pad = 20；去掉缩进与 --width 40 原图一致
 	awk '{ print substr($0, 21) }' "$TMP/ac.out" > "$TMP/ac.strip"
-	sh "$BIN" -w 40 --color prohibit > "$TMP/ac.plain"
+	sh "$BIN" --width 40 --color prohibit > "$TMP/ac.plain"
 	cmp -s "$TMP/ac.strip" "$TMP/ac.plain" || return 1
 	awk '{ gsub(/█|▀|▄/, "#"); n = length($0);
 		for (i = 1; i <= n; i++) if (substr($0, i, 1) != " ") { if (i > R) R = i } }
@@ -414,6 +414,79 @@ install_verify_rollback_ok() { # P3：自检失败必须删掉刚就位的 dest
 	done
 }
 
+# ======================= 1.3.6 回归 =======================
+
+positional_rejected_ok() { # 裸位置参数必须报指定文案
+	sh "$BIN" 92 > "$TMP/pr.out" 2> "$TMP/pr.err"; a=$?
+	[ "$a" = 2 ] || return 1
+	grep -q 'Length or width must be specified.' "$TMP/pr.err" || return 1
+	[ ! -s "$TMP/pr.out" ] || return 1
+	sh "$BIN" foo >/dev/null 2>&1; b=$?
+	[ "$b" = 2 ]
+}
+
+short_opts_removed_ok() { # 短选项与别名一律退 2，不给迁移提示
+	for o in -V -h -p --plain --no-color -c -w; do
+		sh "$BIN" "$o" >/dev/null 2> "$TMP/so.err"; a=$?
+		[ "$a" = 2 ] || { printf '  %s 没被拒绝\n' "$o"; return 1; }
+		grep -Eq '已移除|请改用|deprecated' "$TMP/so.err" && return 1
+	done
+	sh "$BIN" --version >/dev/null && sh "$BIN" --help >/dev/null
+}
+
+usage_full_names_ok() { # --help 只列全称选项
+	u=$(sh "$BIN" --help) || return 1
+	printf '%s\n' "$u" | grep -q -- '--width N' || return 1
+	printf '%s\n' "$u" | grep -q -- '--length N' || return 1
+	printf '%s\n' "$u" | grep -Eq '^  (-V|-h|-p|-c|-w)' && return 1
+	return 0
+}
+
+docs_full_names_ok() { # README 与 man 页不留短选项写法
+	grep -q '^bugdroid 92' "$ROOT/README.md" && return 1
+	grep -q -- '-w ' "$ROOT/README.md" && return 1
+	grep -q -- 'bugdroid -w' "$ROOT/README.md" && return 1
+	for pat in '\-w ' '\-p ' '\-V ' '\-h ' '\-c ' '\-\-plain' '\-\-no\-color'; do
+		grep -Fq "$pat" "$ROOT/src/bugdroid.1.in" && return 1
+	done
+	grep -q -- '--length' "$ROOT/README.md" || return 1
+	grep -Fq '\-\-length' "$ROOT/src/bugdroid.1.in" || return 1
+	return 0
+}
+
+length_ok() { # --length 按原图比例反推宽度，与 --width 逐字节一致
+	for n in 20 30 40 60; do
+		sh "$BIN" --length "$n" --color prohibit > "$TMP/len.out" || return 1
+		w=$(maxw < "$TMP/len.out")
+		sh "$BIN" --width "$w" --color prohibit > "$TMP/len.plain" || return 1
+		cmp -s "$TMP/len.out" "$TMP/len.plain" || { printf '  --length %s 与 --width %s 不一致\n' "$n" "$w"; return 1; }
+		grep -q '█' "$TMP/len.out" || return 1
+		sh "$BIN" --length="$n" --color prohibit > "$TMP/len.eq" || return 1
+		cmp -s "$TMP/len.out" "$TMP/len.eq" || return 1
+		r=$(awk 'END { print NR }' "$TMP/len.out")
+		[ "$r" -le "$n" ] && [ "$r" -ge "$((n - 3))" ] ||
+			{ printf '  --length %s 输出 %s 行\n' "$n" "$r"; return 1; }
+	done
+	w1=$(sh "$BIN" --length 20 --color prohibit | maxw)
+	w2=$(sh "$BIN" --length 40 --color prohibit | maxw)
+	[ "$w2" -gt "$w1" ]
+}
+
+length_conflict_ok() { # --length 与 --width 互斥
+	sh "$BIN" --length 20 --width 40 >/dev/null 2>&1 && return 1
+	sh "$BIN" --width=40 --length=20 >/dev/null 2>&1 && return 1
+	return 0
+}
+
+length_invalid_ok() { # 空值 / 缺参数 / 非数字 / 超长都退 2
+	sh "$BIN" --length= >/dev/null 2>&1; a=$?
+	sh "$BIN" --length '' >/dev/null 2>&1; b=$?
+	sh "$BIN" --length >/dev/null 2>&1; c=$?
+	sh "$BIN" --length abc >/dev/null 2>&1; d=$?
+	sh "$BIN" --length=99999999999999999999 >/dev/null 2>&1; e=$?
+	[ "$a" = 2 ] && [ "$b" = 2 ] && [ "$c" = 2 ] && [ "$d" = 2 ] && [ "$e" = 2 ]
+}
+
 # ======================= 安装 =======================
 
 install_bindir_ok() {
@@ -428,7 +501,7 @@ install_bindir_ok() {
 	HOME="$TMP/home" sh "$BIN" --install --bindir "$TMP/ib/bin" >/dev/null 2>&1 || return 1
 	cmp -s "$BIN" "$TMP/ib/bin/bugdroid" || return 1
 	# 装下去的那份脱离源文件也能跑
-	(cd / && env -i PATH=/usr/bin:/bin HOME=/nonexistent "$TMP/ib/bin/bugdroid" -w 30 -p) | grep -q '█' || return 1
+	(cd / && env -i PATH=/usr/bin:/bin HOME=/nonexistent "$TMP/ib/bin/bugdroid" --width 30 --color prohibit) | grep -q '█' || return 1
 	# 目录已在 PATH 里就不再提示
 	PATH="$TMP/ib/bin:$PATH" sh "$BIN" --install --bindir "$TMP/ib/bin" 2>&1 | grep -q 'export PATH=' && return 1
 	sh "$BIN" --uninstall --bindir "$TMP/ib/bin" >/dev/null 2>&1 || return 1
@@ -584,13 +657,13 @@ zip_ok() {
 
 check '版本号：VERSION 与 --version 一致' version_ok
 check '--info 完整且内嵌掩码校验 OK' info_ok
-check '-w 24 严格 24 列' 'width_ok' 24
-check '-w 60 严格 60 列' 'width_ok' 60
-check '-w 200 严格 200 列' 'width_ok' 200
+check '--width 24 严格 24 列' 'width_ok' 24
+check '--width 60 严格 60 列' 'width_ok' 60
+check '--width 200 严格 200 列' 'width_ok' 200
 check '无色输出无 ESC / 无多余空行 / 无行尾空格' plain_ok
 check '--color grant 不多出一行且带颜色码' grant_ok
 check '非法参数退出 2（含 --bindir 单用）' usage_err_ok
-check '--width= / -w 空值按参数错误退 2' empty_width_ok
+check '--width= / --width 空值按参数错误退 2' empty_width_ok
 check '上下界钳制给 stderr 提示且不污染 stdout' clamp_ok
 check '终端报 0 列时回退 64 列' zero_cols_ok
 check '小终端自动宽度与 0 行诊断' auto_small_ok
@@ -606,7 +679,7 @@ check '经软链调用照样能跑' symlink_ok
 check '居中：40/54/60/80/120 列画布左右对称且不越界' center_symmetric_ok
 check '居中绝不缩小尺寸：逐字节等于不居中版本' center_no_shrink_ok
 check '居中：画布超过终端列数时钳制且不折行' center_canvas_clamp_ok
-check '居中：-w N 严格 N 列且图像内容不变' center_explicit_ok
+check '居中：--width N 严格 N 列且图像内容不变' center_explicit_ok
 check '居中：空值/非数字/超长/画布过窄都按参数错误处理' center_err_ok
 check '居中：--color grant 的 ESC 与重置码位置不变' center_color_ok
 check '对齐：--left 与原来的样子逐字节一致' align_left_ok
@@ -621,6 +694,13 @@ check 'P1 README 无「--center 两侧留白」旧描述' readme_center_ok
 check 'P2 --canvas=0 / 00 给提示不静默回退' canvas_zero_ok
 check 'P2 --info 用 default 字段并报 installed' info_fields_ok
 check 'P3 安装自检失败回滚，不留坏 dest' install_verify_rollback_ok
+check '裸位置参数报 Length or width must be specified.' positional_rejected_ok
+check '短选项与别名全数拒绝，不给迁移提示' short_opts_removed_ok
+check '--help 只列全称选项' usage_full_names_ok
+check 'README 与 man 页不留短选项写法' docs_full_names_ok
+check '--length 按原图比例反推宽度' length_ok
+check '--length 与 --width 互斥' length_conflict_ok
+check '--length 空值/缺参数/非数字/超长退 2' length_invalid_ok
 check '--install --bindir：真文件、自检、可重装、可卸载' install_bindir_ok
 check '--install Termux 默认落点 + 清 1.2.x 残留 + 卸载' install_termux_ok
 check '--install 经 PATH 直接调用（shebang）' install_by_name_ok

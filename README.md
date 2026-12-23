@@ -98,35 +98,36 @@ Termux 请使用上面的安装方式，不要用 `dpkg -i` 安装 deb 包。
 ## 用法
 
 ``` sh
-bugdroid                  # 使用终端宽度
-bugdroid 92               # 指定宽度
-bugdroid -w 56            # 指定宽度
-bugdroid --left           # 把画面水平居左
-bugdroid --center         # 把画面水平居中
-bugdroid --right          # 把画面水平居右
-bugdroid -w 40 --center   # 指定宽度，再把画面水平居中
-bugdroid --color prohibit # 强制无色
-bugdroid --color grant    # 强制上色
-bugdroid --info           # 显示环境
-bugdroid --version        # 显示版本
-bugdroid --help           # 显示帮助
+bugdroid                     # 使用终端宽度
+bugdroid --width 56          # 指定宽度
+bugdroid --length 30         # 指定长度
+bugdroid --left              # 把画面水平居左
+bugdroid --center            # 把画面水平居中
+bugdroid --right             # 把画面水平居右
+bugdroid --width 40 --center # 先是指定宽度，再把画面水平居中
+bugdroid --color prohibit    # 强制无色
+bugdroid --color grant       # 强制上色
+bugdroid --info              # 显示环境
+bugdroid --version           # 显示版本
+bugdroid --help              # 显示帮助
 ```
 
-宽度也可以使用 `--width=120` 或 `--center=60` 的形式指定。显式宽度范围为
-24--200 列；省略宽度时，程序会根据终端尺寸自动调整。
+`--width` 与 `--length` 互斥。显式宽度范围为 24--200 列；`--length` 先按原图
+比例反推宽度，再套用同样的钳制。省略尺寸时，程序会根据终端尺寸自动调整。
+画布还可用 `--canvas=N`（或历史写法 `--center=N`）指定。
 
-对齐只做水平平移，不改变画面尺寸。省略宽度时画面已经占满终端，单独的
+对齐只做水平平移，不改变画面尺寸。省略尺寸时画面已经占满终端，单独的
 `--center` / `--right` 看不出变化，这是预期行为；想要留白，请自己指定宽度，
-例如 `bugdroid -w 40 --center`。画布默认取终端列数减一，可用 `--canvas=N` 指定。
+例如 `bugdroid --width 40 --center`。画布默认取终端列数减一。
 
 ## 特性
 
+-   使用半块字符绘制图像，以保持像素比例。
 -   使用 POSIX `sh` 和 `awk`，运行时不依赖 Python。
 -   单文件运行，也提供 `Architecture: all` 的 Debian 包。
--   支持左对齐、居中和右对齐。
--   使用半块字符绘制图像，以保持像素比例。
--   支持自动颜色、强制启用颜色和禁用颜色，并遵循 `NO_COLOR` 等终端约定。
--   运行前会检查内嵌掩码；发现数据损坏时会报告错误。
+-   支持居左、居中与居右。
+-   支持自动上色、强制上色或无色，并遵循 `NO_COLOR` 等终端约定。
+-   运行前会先校验内嵌掩码，如发现数据存在损坏，就将报告错误。
 
 ## 支持环境
 
@@ -156,8 +157,8 @@ bugdroid --help           # 显示帮助
 `src/bugdroid.in`，掩码数据位于 `src/mask.rle`。修改程序后，运行
 `./build.sh script` 重新生成文件。
 
-如需从原始 Android 机器人位图重新生成掩码，将图像放在
-`src/android-logo.png`，然后运行：
+要从官方小绿人位图重新生成掩码，需将图像置于
+`src/android-logo.png` 下，然后运行：
 
 ``` sh
 rustc -O -C strip=symbols --edition 2021 src/gen_mask.rs -o /tmp/gen_mask
