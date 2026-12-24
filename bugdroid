@@ -213,21 +213,21 @@ parse_color() {
 	printf '%s\n' "$1" | awk '
 function bad(msg) { print "bugdroid: " msg > "/dev/stderr"; exit 2 }
 function trim(x) { sub(/^[ \t]+/, "", x); sub(/[ \t]+$/, "", x); return x }
-function isnum(x) { return x ~ /^([0-9]+\.?[0-9]*|\.[0-9]+)$/ }
+function isint(x) { return x ~ /^[0-9]+$/ }
 function hexv(ch) { return index("0123456789abcdef", ch) - 1 }
 function to255(x,   v) { v = int(x * 255 + 0.5); return v < 0 ? 0 : (v > 255 ? 255 : v) }
-# 百分比：必须带 %，范围 0%-100%，返回 0..1
+# 百分比：必须带 %，整数 0%-100%，不带小数点，返回 0..1
 function pct(x, fn,   v) {
 	if (x !~ /%$/) bad(fn "() 的百分比参数必须带 %，例如 50%，收到「" x "」")
 	v = substr(x, 1, length(x) - 1)
-	if (!isnum(v) || v + 0 > 100) bad(fn "() 的百分比必须在 0%-100% 之间，收到「" x "」")
+	if (!isint(v) || v + 0 > 100) bad(fn "() 的百分比必须是 0%-100% 的整数（不带小数点），收到「" x "」")
 	return v / 100
 }
-# 色相：0-360 度，超出范围直接报错，不做自动折回
+# 色相：0-360 的整数（不带小数点），超出范围直接报错，不做自动折回
 function hue(x, fn,   v) {
 	v = x
 	if (v ~ /^[+-]/) v = substr(v, 2)
-	if (!isnum(v)) bad(fn "() 的色相必须是 0-360 的数字（不带单位），收到「" x "」")
+	if (!isint(v)) bad(fn "() 的色相必须是 0-360 的整数（不带单位、不带小数点），收到「" x "」")
 	v = x + 0
 	if (v < 0 || v > 360)
 		bad(fn "() 的色相必须在 0-360 之间，不做自动折回，收到「" x "」")

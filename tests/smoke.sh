@@ -499,7 +499,7 @@ first_esc() { head -1 | cat -v | sed -n 's/^\(\^\[\[[0-9;]*m\).*/\1/p'; }
 color_forms_ok() { # 四种写法（及函数名大小写 / 空白变体）必须得到同一个颜色；hex 只认全小写
 	ref=$(COLORTERM=truecolor sh "$BIN" --width 30 --color '#ff8800' | md5sum)
 	for v in 'rgb(255, 136, 0)' 'rgb(255,136,0)' 'RGB( 255 , 136 , 0 )' \
-		'hsl(32, 100%, 50%)' 'HSL(32,100%,50%)' 'hsl(32.0, 100%, 50.0%)' 'hwb(32, 0%, 0%)'; do
+		'hsl(32, 100%, 50%)' 'HSL(32,100%,50%)' 'hwb(32, 0%, 0%)' 'HWB(32,0%,0%)'; do
 		got=$(COLORTERM=truecolor sh "$BIN" --width 30 --color "$v" | md5sum)
 		[ "$got" = "$ref" ] || { printf '  %s 与 #ff8800 不同\n' "$v"; return 1; }
 	done
@@ -537,11 +537,20 @@ color_math_ok() { # HSL / HWB 换算与边角
 	done
 	# 色相边界：0 与 360 合法且等价；超出范围一律退 2，不做折回
 	[ "$(COLORTERM=truecolor sh "$BIN" --width 30 --color 'hsl(360, 100%, 50%)' | first_esc)" = '^[[38;2;255;0;0m' ] || return 1
-	for v in 'hsl(360.1, 100%, 50%)' 'hsl(361, 100%, 50%)' 'hsl(721, 100%, 50%)' \
+	for v in 'hsl(361, 100%, 50%)' 'hsl(721, 100%, 50%)' \
 		'hsl(-1, 100%, 50%)' 'hsl(-328, 100%, 50%)' 'hwb(392, 0%, 0%)' 'hwb(-328, 0%, 0%)'; do
 		COLORTERM=truecolor sh "$BIN" --width 30 --color "$v" > "$TMP/cm.out" 2> "$TMP/cm.err"; rc=$?
 		[ "$rc" = 2 ] && [ ! -s "$TMP/cm.out" ] && grep -q '不做自动折回' "$TMP/cm.err" ||
 			{ printf '  %s 未拒绝或没讲清原因\n' "$v"; return 1; }
+	done
+	# HSL / HWB 的每个数值参数都只收整数，带小数点一律退 2
+	for v in 'hsl(32.5, 100%, 50%)' 'hsl(32., 100%, 50%)' 'hsl(.5, 100%, 50%)' \
+		'hsl(360.0, 100%, 50%)' 'hsl(360.1, 100%, 50%)' 'hsl(32, 100.5%, 50%)' \
+		'hsl(32, 100%, 50.5%)' 'hsl(32, 100%, .5%)' 'hwb(32.5, 0%, 0%)' \
+		'hwb(32, 0.5%, 0%)' 'hwb(32, 0%, 0.5%)'; do
+		COLORTERM=truecolor sh "$BIN" --width 30 --color "$v" > "$TMP/cm.out" 2> "$TMP/cm.err"; rc=$?
+		[ "$rc" = 2 ] && [ ! -s "$TMP/cm.out" ] && grep -q '不带小数点' "$TMP/cm.err" ||
+			{ printf '  %s 未按小数点拒绝\n' "$v"; return 1; }
 	done
 }
 
@@ -589,7 +598,10 @@ hsl(32deg,100%,50%)
 hsl(abc,100%,50%)
 hsl(392,100%,50%)
 hsl(360.1,100%,50%)
+hsl(32.0,100%,50.0%)
+hsl(32,100%,50.5%)
 hsl(-328,100%,50%)
+hwb(32.5,0%,0%)
 hwb(392,0%,0%)
 hwb(-328,0%,0%)
 hwb(32,0%)
@@ -679,6 +691,9 @@ docs_color_flip_ok() { # --help / man / README 都要讲到新选项，--help �
 	grep -q 'one wins' "$ROOT/src/bugdroid.1.in" && { echo '  man 仍写着后来者生效'; return 1; }
 	grep -q -e '超出 360 自动折回' -e '色相（度，超出 360' "$ROOT/README.md" "$ROOT/CHANGELOG.md" && { echo '  文档仍写着色相自动折回'; return 1; }
 	grep -q 'wraps at 360' "$ROOT/src/bugdroid.1.in" && { echo '  man 仍写着 wraps at 360'; return 1; }
+	for f in "$ROOT/README.md" "$ROOT/CHANGELOG.md" "$ROOT/src/bugdroid.1.in"; do
+		grep -q -e 'hsl(32\.0' -e 'hsl(32\.5' -e 'hsl(\.5' "$f" && { printf '  %s 仍出现小数色相示例\n' "$f"; return 1; }
+	done
 	return 0
 }
 
@@ -915,7 +930,7 @@ check 'P3 安装自检失败回滚，不留坏 dest' install_verify_rollback_ok
 check '四种颜色写法得到同一个颜色，hex 强制全小写' color_forms_ok
 check '默认颜色不变：truecolor 164;198;57 / 256 色 149' color_default_ok
 check '无 truecolor 时映射到最近的 256 色' color_256_ok
-check 'HSL / HWB 换算与白黑归一，色相超出 0-360 直接退 2' color_math_ok
+check 'HSL / HWB 换算与白黑归一，色相超范围与小数点一律退 2' color_math_ok
 check '指定颜色即强制开启，mode 以后者为准' color_implies_grant_ok
 check '非法颜色一律退 2（含 #rgb / 大写 hex / alpha / 百分比 / 颜色名 / 反斜杠）' color_invalid_ok
 check '已删除的等号写法全部退 2 按未知参数处理' equals_removed_ok

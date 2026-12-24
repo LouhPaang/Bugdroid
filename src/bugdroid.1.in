@@ -84,13 +84,15 @@ lowercase; uppercase or mixed case is a usage error with exit status 2:
 .nf
 \fB\e#rrggbb\fR              six lowercase hex digits, e.g. \fB\e#ff8800\fR
 \fBrgb(R, G, B)\fR          integers 0-255, no percentages, no alpha
-\fBhsl(H, S%, L%)\fR        hue 0-360 (no wrapping; out of range is a usage error), percentages
-\fBhwb(H, W%, B%)\fR        hue, whiteness, blackness (alpha not supported)
+\fBhsl(H, S%, L%)\fR        hue 0-360 (no wrapping; out of range is a usage error), percentages; all integer
+\fBhwb(H, W%, B%)\fR        hue, whiteness, blackness; all integer, no alpha
 .fi
 .RE
 .IP
 Function names are case-insensitive and spaces around the commas are
-optional. Shorthand \fB#rgb\fR, alpha forms (\fBrgba\fR, \fBhsla\fR,
+optional. All numeric arguments of \fBhsl()\fR and \fBhwb()\fR must be
+integers: a decimal point anywhere is a usage error with exit status 2.
+Shorthand \fB#rgb\fR, alpha forms (\fBrgba\fR, \fBhsla\fR,
 \fBhwba\fR), percentages inside \fBrgb()\fR, colour names, hue values
 outside 0-360 (negative or above 360 are errors, never folded back) and
 \fB\-\-color=VALUE\fR are all rejected with exit status 2. On terminals
