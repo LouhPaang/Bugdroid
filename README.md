@@ -81,9 +81,7 @@ bugdroid --uninstall
 sh bugdroid
 ```
 
-源码包解压后，顶层就有 `bugdroid`
-文件；也可以单独下载该文件。请先将文件保存到本地，再执行安装命令。Bugdroid
-需要从文件复制自身，因此不支持 `curl … | sh`。
+源码包解压后，`bugdroid` 文件直接位于顶层目录，无需额外查找。该文件不支持 `curl … | sh`，请先保存到本地，再执行安装命令。
 
 ### Debian、Ubuntu 与 Kali
 
@@ -98,25 +96,33 @@ Termux 请使用上面的安装方式，不要用 `dpkg -i` 安装 deb 包。
 ## 用法
 
 ``` sh
-bugdroid                     # 使用终端宽度
-bugdroid --width 56          # 指定宽度
-bugdroid --length 30         # 指定长度
-bugdroid --left              # 把画面水平居左
-bugdroid --center            # 把画面水平居中
-bugdroid --right             # 把画面水平居右
-bugdroid --width 40 --center # 先是指定宽度，再把画面水平居中
-bugdroid --color prohibit    # 强制无色
-bugdroid --color grant       # 强制上色
-bugdroid --info              # 显示环境
-bugdroid --version           # 显示版本
-bugdroid --help              # 显示帮助
+# 尺寸
+bugdroid                         # 铺满当前终端
+bugdroid --length 90             # 指定长度
+bugdroid --width 60              # 指定宽度
+
+# 位置
+bugdroid --left                  # 水平居左
+bugdroid --center                # 水平居中
+bugdroid --right                 # 水平居右
+bugdroid --length 90 --center    # 先是指定长度，再水平居中
+bugdroid --width 60 --center     # 先是指定宽度，再水平居中
+
+# 颜色
+bugdroid --color grant           # 强制有色
+bugdroid --color prohibit        # 强制无色
+
+# 信息
+bugdroid --info                  # 显示环境
+bugdroid --version               # 显示版本
+bugdroid --help                  # 显示帮助
 ```
 
 `--width` 与 `--length` 互斥。显式宽度范围为 24--200 列；`--length` 先按原图
 比例反推宽度，再套用同样的钳制。省略尺寸时，程序会根据终端尺寸自动调整。
 画布还可用 `--canvas=N`（或历史写法 `--center=N`）指定。
 
-对齐只做水平平移，不改变画面尺寸。省略尺寸时画面已经占满终端，单独的
+只做水平平移，不改变画面尺寸。省略尺寸时画面已经占满终端，单独的
 `--center` / `--right` 看不出变化，这是预期行为；想要留白，请自己指定宽度，
 例如 `bugdroid --width 40 --center`。画布默认取终端列数减一。
 

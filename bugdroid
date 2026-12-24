@@ -31,16 +31,16 @@ usage() {
 
 把官方小绿人按原图比例渲染而来。
 
-      --width N          指定宽度
       --length N         指定长度
+      --width N          指定宽度
       --color MODE       调整颜色，MODE 只能是 grant 或 prohibit
                            grant     强制开启
                            prohibit  强制关闭
-      --left             把画面水平居左
-      --center           把画面水平居中
-      --right            把画面水平居右
-      --center=N         指定画布宽度 N（也可写 --canvas=N），三者通用
-      --info             打印版本、掩码校验、awk 实现、终端等运行环境信息
+      --left             水平居左
+      --center           水平居中
+      --right            水平居右
+      --center=N         指定画布宽度 N（也可写作 --canvas=N）
+      --info             显示信息
       --version          显示版本
       --help             显示帮助
 
@@ -48,14 +48,6 @@ usage() {
       --install          安装
       --uninstall        卸载
       --bindir DIR       与上面两项连用
-
-颜色默认 auto：遵循 NO_COLOR、TERM=dumb、非终端三种情况下自动关闭；
-               --color grant 可覆盖以上全部判断。
-
-尺寸语义：--width N 就严格渲染 N 列（不预留）；--length N 渲染 N 行，
-          宽度按原图比例反推后再按 24-200 钳制。两者互斥。
-          在恰好 N 列的终端上可能触发行内折行；保守做法是省略尺寸让它
-          自动铺满，或自己写 --width \$((COLUMNS-1))。
 
 退出码解释:
       0 正确
