@@ -102,9 +102,9 @@ usage_err_ok() {
 }
 
 empty_width_ok() {
-	sh "$BIN" --width= >/dev/null 2>&1; a=$?
+	sh "$BIN" --width >/dev/null 2>&1; a=$?
 	sh "$BIN" --width '' >/dev/null 2>&1; b=$?
-	sh "$BIN" --width=abc >/dev/null 2>&1; c=$?
+	sh "$BIN" --width abc >/dev/null 2>&1; c=$?
 	[ "$a" = 2 ] && [ "$b" = 2 ] && [ "$c" = 2 ]
 }
 
@@ -227,7 +227,7 @@ center_geom() { # 画布宽度 输出文件
 center_symmetric_ok() { # 显式 --width 定尺寸，再按可用画布（列数-1）居中
 	for c in 40 54 60 80 120; do
 		cv=$((c - 1))
-		COLUMNS=$c sh "$BIN" --width 24 --center --canvas="$cv" --color prohibit > "$TMP/c.out" || return 1
+		COLUMNS=$c sh "$BIN" --width 24 --center --canvas "$cv" --color prohibit > "$TMP/c.out" || return 1
 		center_geom "$cv" "$TMP/c.out" || { printf '  画布 %s 不对称\n' "$cv"; return 1; }
 	done
 }
@@ -237,21 +237,21 @@ center_no_shrink_ok() { # 居中绝不缩小：逐字节等于不居中版本
 		COLUMNS=$c sh "$BIN" --color prohibit > "$TMP/ca.plain" || return 1
 		COLUMNS=$c sh "$BIN" --center --color prohibit > "$TMP/ca.out" || return 1
 		cmp -s "$TMP/ca.plain" "$TMP/ca.out" || { printf '  %s 列时 --center 改了输出\n' "$c"; return 1; }
-		# --center=N 画布等于终端列数时同样不许动尺寸
-		COLUMNS=$c sh "$BIN" --center="$c" --color prohibit > "$TMP/ca2.out" || return 1
+		# --canvas N 画布等于终端列数时同样不许动尺寸
+		COLUMNS=$c sh "$BIN" --canvas "$c" --color prohibit > "$TMP/ca2.out" || return 1
 		cmp -s "$TMP/ca.plain" "$TMP/ca2.out" || return 1
 	done
 }
 
 center_canvas_clamp_ok() { # 画布超过终端可用列数时钳制，不折行
-	COLUMNS=54 sh "$BIN" --center=999 --color prohibit > "$TMP/ccl.out" 2> "$TMP/ccl.err" || return 1
+	COLUMNS=54 sh "$BIN" --center --canvas 999 --color prohibit > "$TMP/ccl.out" 2> "$TMP/ccl.err" || return 1
 	grep -q '已钳制为 53' "$TMP/ccl.err" || return 1
 	awk '{ gsub(/█|▀|▄/, "#"); if (length($0) > m) m = length($0) } END { exit !(m <= 53) }' "$TMP/ccl.out"
 }
 
 center_explicit_ok() { # --width N --center 严格 N 列居中，图像内容与不居中时逐字节相同
 	sh "$BIN" --width 40 --color prohibit > "$TMP/ce.plain"
-	sh "$BIN" --width 40 --center=60 --color prohibit > "$TMP/ce.out" || return 1
+	sh "$BIN" --width 40 --center --canvas 60 --color prohibit > "$TMP/ce.out" || return 1
 	center_geom 60 "$TMP/ce.out" || return 1
 	# 每行去掉左侧 10 列缩进后，应与不居中版本完全一致
 	awk '{ print substr($0, 11) }' "$TMP/ce.out" > "$TMP/ce.strip"
@@ -259,23 +259,23 @@ center_explicit_ok() { # --width N --center 严格 N 列居中，图像内容与
 }
 
 center_err_ok() {
-	sh "$BIN" --center= >/dev/null 2>&1; a=$?
-	sh "$BIN" --center=abc >/dev/null 2>&1; b=$?
+	sh "$BIN" --canvas '' >/dev/null 2>&1; a=$?
+	sh "$BIN" --canvas abc >/dev/null 2>&1; b=$?
 	sh "$BIN" --center --info >/dev/null 2>&1; c=$?
-	sh "$BIN" --center=99999999999999999999 >/dev/null 2>&1; d=$?
+	sh "$BIN" --canvas 99999999999999999999 >/dev/null 2>&1; d=$?
 	[ "$a" = 2 ] && [ "$b" = 2 ] && [ "$c" = 2 ] && [ "$d" = 2 ] || return 1
 	# 画布窄于画面：stderr 提示，stdout 不被污染，pad 归零
-	sh "$BIN" --width 40 --center=30 --color prohibit > "$TMP/cne.out" 2> "$TMP/cne.err" || return 1
+	sh "$BIN" --width 40 --center --canvas 30 --color prohibit > "$TMP/cne.out" 2> "$TMP/cne.err" || return 1
 	grep -q '无法对齐' "$TMP/cne.err" || return 1
 	grep -q '无法对齐' "$TMP/cne.out" && return 1
 	[ "$(maxw < "$TMP/cne.out")" = 40 ]
 }
 
 center_color_ok() {
-	sh "$BIN" --center=60 --width 40 --color grant > "$TMP/cc.out" || return 1
+	sh "$BIN" --center --canvas 60 --width 40 --color grant > "$TMP/cc.out" || return 1
 	head -1 "$TMP/cc.out" | od -An -tx1 | grep -q '1b' || return 1
 	tail -1 "$TMP/cc.out" | cat -v | grep -q '\^\[\[0m' || return 1
-	[ "$(sh "$BIN" --center=60 --width 40 --color prohibit | awk 'END { print NR }')" = "$(awk 'END { print NR }' "$TMP/cc.out")" ]
+	[ "$(sh "$BIN" --center --canvas 60 --width 40 --color prohibit | awk 'END { print NR }')" = "$(awk 'END { print NR }' "$TMP/cc.out")" ]
 }
 
 align_left_ok() { # --left 就是原来的样子，逐字节一致
@@ -317,7 +317,7 @@ align_conflict_ok() { # 三者互斥，重复同一个幂等；对齐不能配�
 }
 
 align_canvas_ok() { # 画布参数不覆盖对齐模式：--right --canvas=N 仍是居右
-	COLUMNS=80 sh "$BIN" --width 40 --right --canvas=60 --color prohibit > "$TMP/ac.out" || return 1
+	COLUMNS=80 sh "$BIN" --width 40 --right --canvas 60 --color prohibit > "$TMP/ac.out" || return 1
 	# 画布 60，pad = 20；去掉缩进与 --width 40 原图一致
 	awk '{ print substr($0, 21) }' "$TMP/ac.out" > "$TMP/ac.strip"
 	sh "$BIN" --width 40 --color prohibit > "$TMP/ac.plain"
@@ -326,9 +326,10 @@ align_canvas_ok() { # 画布参数不覆盖对齐模式：--right --canvas=N 仍
 		for (i = 1; i <= n; i++) if (substr($0, i, 1) != " ") { if (i > R) R = i } }
 		END { exit !(R == 60) }' "$TMP/ac.out" || return 1
 	# 画布参数与动作冲突、空值、非数字
-	sh "$BIN" --canvas=60 --info >/dev/null 2>&1 && return 1
-	sh "$BIN" --canvas= >/dev/null 2>&1 && return 1
-	sh "$BIN" --right --canvas=abc >/dev/null 2>&1 && return 1
+	sh "$BIN" --canvas 60 --info >/dev/null 2>&1 && return 1
+	sh "$BIN" --canvas '' >/dev/null 2>&1 && return 1
+	sh "$BIN" --canvas >/dev/null 2>&1 && return 1
+	sh "$BIN" --right --canvas abc >/dev/null 2>&1 && return 1
 	return 0
 }
 
@@ -375,14 +376,19 @@ relative_in_srctree_ok() { # P0：在源码树里用相对 --bindir，usr/ share
 	[ -f "$d/usr/share/bugdroid/mask.rle" ] && [ -f "$d/share/man/man1/bugdroid.1" ]
 }
 
-readme_center_ok() { # P1：不能残留 1.3.2 之前的「--center 两侧留白」旧描述
-	if grep -q '两侧留白，永远不会填满最后一列' "$ROOT/README.md"; then return 1; fi
-	grep -q '看不出变化' "$ROOT/README.md"
+readme_center_ok() { # P1：README 不残留 1.3.2 之前的「--center 两侧留白」旧描述与已删的等号写法
+	grep -q '两侧留白，永远不会填满最后一列' "$ROOT/README.md" && return 1
+	grep -q -e '--canvas=' -e '--center=N' "$ROOT/README.md" && { echo '  README 仍出现已删除的等号写法'; return 1; }
+	# README 精简后不再展开居中语义，但位置选项本身不能丢
+	for k in '--center' '--right' '--left'; do
+		grep -qF -- "$k" "$ROOT/README.md" || { printf '  README 缺少 %s\n' "$k"; return 1; }
+	done
+	return 0
 }
 
 canvas_zero_ok() { # P2：0 / 00 画布要提示，不静默回退
 	for c in 0 00; do
-		COLUMNS=54 sh "$BIN" --canvas=$c --color prohibit > "$TMP/cz.out" 2> "$TMP/cz.err" || return 1
+		COLUMNS=54 sh "$BIN" --canvas $c --color prohibit > "$TMP/cz.out" 2> "$TMP/cz.err" || return 1
 		grep -q '画布 .* 列无效，已钳制为 53' "$TMP/cz.err" || return 1
 		grep -q '已钳制' "$TMP/cz.out" && return 1
 		[ "$(maxw < "$TMP/cz.out")" = 53 ] || return 1
@@ -461,8 +467,6 @@ length_ok() { # --length 按原图比例反推宽度，与 --width 逐字节一�
 		sh "$BIN" --width "$w" --color prohibit > "$TMP/len.plain" || return 1
 		cmp -s "$TMP/len.out" "$TMP/len.plain" || { printf '  --length %s 与 --width %s 不一致\n' "$n" "$w"; return 1; }
 		grep -q '█' "$TMP/len.out" || return 1
-		sh "$BIN" --length="$n" --color prohibit > "$TMP/len.eq" || return 1
-		cmp -s "$TMP/len.out" "$TMP/len.eq" || return 1
 		r=$(awk 'END { print NR }' "$TMP/len.out")
 		[ "$r" -le "$n" ] && [ "$r" -ge "$((n - 3))" ] ||
 			{ printf '  --length %s 输出 %s 行\n' "$n" "$r"; return 1; }
@@ -474,17 +478,231 @@ length_ok() { # --length 按原图比例反推宽度，与 --width 逐字节一�
 
 length_conflict_ok() { # --length 与 --width 互斥
 	sh "$BIN" --length 20 --width 40 >/dev/null 2>&1 && return 1
-	sh "$BIN" --width=40 --length=20 >/dev/null 2>&1 && return 1
+	sh "$BIN" --length 20 --width 40 --color prohibit >/dev/null 2>&1 && return 1
 	return 0
 }
 
 length_invalid_ok() { # 空值 / 缺参数 / 非数字 / 超长都退 2
-	sh "$BIN" --length= >/dev/null 2>&1; a=$?
-	sh "$BIN" --length '' >/dev/null 2>&1; b=$?
+	sh "$BIN" --length '' >/dev/null 2>&1; a=$?
+	sh "$BIN" --length '' --width 40 >/dev/null 2>&1; b=$?
 	sh "$BIN" --length >/dev/null 2>&1; c=$?
 	sh "$BIN" --length abc >/dev/null 2>&1; d=$?
-	sh "$BIN" --length=99999999999999999999 >/dev/null 2>&1; e=$?
+	sh "$BIN" --length 99999999999999999999 >/dev/null 2>&1; e=$?
 	[ "$a" = 2 ] && [ "$b" = 2 ] && [ "$c" = 2 ] && [ "$d" = 2 ] && [ "$e" = 2 ]
+}
+
+# ======================= 颜色 / 翻转 / 等号写法 =======================
+
+# 取输出第一行里的颜色转义序列（可见化）
+first_esc() { head -1 | cat -v | sed -n 's/^\(\^\[\[[0-9;]*m\).*/\1/p'; }
+
+color_forms_ok() { # 四种写法（及函数名大小写 / 空白变体）必须得到同一个颜色；hex 只认全小写
+	ref=$(COLORTERM=truecolor sh "$BIN" --width 30 --color '#ff8800' | md5sum)
+	for v in 'rgb(255, 136, 0)' 'rgb(255,136,0)' 'RGB( 255 , 136 , 0 )' \
+		'hsl(32, 100%, 50%)' 'HSL(32,100%,50%)' 'hsl(32.0, 100%, 50.0%)' 'hwb(32, 0%, 0%)'; do
+		got=$(COLORTERM=truecolor sh "$BIN" --width 30 --color "$v" | md5sum)
+		[ "$got" = "$ref" ] || { printf '  %s 与 #ff8800 不同\n' "$v"; return 1; }
+	done
+	[ "$(COLORTERM=truecolor sh "$BIN" --width 30 --color '#ff8800' | first_esc)" = '^[[38;2;255;136;0m' ]
+	# 大写 / 混用十六进制一律退 2，且 stderr 明确讲全小写
+	for v in '#FF8800' '#Ff8800' '#ff880A'; do
+		COLORTERM=truecolor sh "$BIN" --width 30 --color "$v" > "$TMP/cf.out" 2> "$TMP/cf.err"; rc=$?
+		[ "$rc" = 2 ] && [ ! -s "$TMP/cf.out" ] && grep -q '全小写' "$TMP/cf.err" ||
+			{ printf '  %s 未按大写十六进制拒绝\n' "$v"; return 1; }
+	done
+}
+
+color_default_ok() { # 不指定颜色时与旧版逐字节相同：truecolor 164;198;57，256 色号 149
+	[ "$(COLORTERM=truecolor sh "$BIN" --width 30 --color grant | first_esc)" = '^[[38;2;164;198;57m' ] || return 1
+	[ "$(COLORTERM= sh "$BIN" --width 30 --color grant | first_esc)" = '^[[38;5;149m' ] || return 1
+	# 同一个绿色按 256 色算法映射，也必须落在 149
+	[ "$(COLORTERM= sh "$BIN" --width 30 --color 'rgb(164,198,57)' | first_esc)" = '^[[38;5;149m' ]
+}
+
+color_256_ok() { # 无 truecolor 时映射到最近的 xterm 256 色
+	for pair in '#ff8800:208' '#000000:16' '#ffffff:231' '#808080:244' '#ff0000:196' '#0000ff:21'; do
+		v=${pair%%:*}; want=${pair##*:}
+		got=$(COLORTERM= sh "$BIN" --width 30 --color "$v" | first_esc)
+		[ "$got" = "^[[38;5;${want}m" ] || { printf '  %s 得到 %s，期望 %s\n' "$v" "$got" "$want"; return 1; }
+	done
+}
+
+color_math_ok() { # HSL / HWB 换算与边角
+	for pair in 'hsl(0, 0%, 50%):128;128;128' 'hsl(120, 100%, 50%):0;255;0' 'hsl(240, 100%, 50%):0;0;255' \
+		'hwb(120, 0%, 0%):0;255;0' 'hwb(0, 0%, 100%):0;0;0' 'hwb(0, 100%, 0%):255;255;255' \
+		'hwb(32, 100%, 100%):128;128;128' 'hwb(32, 50%, 50%):128;128;128'; do
+		v=${pair%:*}; want=${pair##*:}
+		got=$(COLORTERM=truecolor sh "$BIN" --width 30 --color "$v" | first_esc)
+		[ "$got" = "^[[38;2;${want}m" ] || { printf '  %s 得到 %s，期望 %s\n' "$v" "$got" "$want"; return 1; }
+	done
+	# 色相边界：0 与 360 合法且等价；超出范围一律退 2，不做折回
+	[ "$(COLORTERM=truecolor sh "$BIN" --width 30 --color 'hsl(360, 100%, 50%)' | first_esc)" = '^[[38;2;255;0;0m' ] || return 1
+	for v in 'hsl(360.1, 100%, 50%)' 'hsl(361, 100%, 50%)' 'hsl(721, 100%, 50%)' \
+		'hsl(-1, 100%, 50%)' 'hsl(-328, 100%, 50%)' 'hwb(392, 0%, 0%)' 'hwb(-328, 0%, 0%)'; do
+		COLORTERM=truecolor sh "$BIN" --width 30 --color "$v" > "$TMP/cm.out" 2> "$TMP/cm.err"; rc=$?
+		[ "$rc" = 2 ] && [ ! -s "$TMP/cm.out" ] && grep -q '不做自动折回' "$TMP/cm.err" ||
+			{ printf '  %s 未拒绝或没讲清原因\n' "$v"; return 1; }
+	done
+}
+
+color_implies_grant_ok() { # 指定颜色即强制开启；mode 以后者为准；颜色在 grant 之后保留
+	[ -z "$(sh "$BIN" --width 24 | first_esc)" ] || return 1            # 管道里默认无色
+	[ -n "$(sh "$BIN" --width 24 --color '#ff8800' | first_esc)" ] || return 1
+	[ -n "$(NO_COLOR=1 TERM=dumb sh "$BIN" --width 24 --color '#ff8800' | first_esc)" ] || return 1
+	[ -z "$(sh "$BIN" --width 24 --color '#ff8800' --color prohibit | first_esc)" ] || return 1
+	[ -n "$(sh "$BIN" --width 24 --color prohibit --color '#ff8800' | first_esc)" ] || return 1
+	[ "$(COLORTERM=truecolor sh "$BIN" --width 24 --color '#ff8800' --color grant | first_esc)" = '^[[38;2;255;136;0m' ]
+}
+
+color_invalid_ok() { # 一切非法颜色：退 2、stdout 为空、stderr 有说明
+	n=0
+	while IFS= read -r v; do
+		sh "$BIN" --width 24 --color "$v" > "$TMP/ci.out" 2> "$TMP/ci.err"; rc=$?
+		[ "$rc" = 2 ] && [ ! -s "$TMP/ci.out" ] && [ -s "$TMP/ci.err" ] ||
+			{ printf '  「%s」rc=%s\n' "$v" "$rc"; return 1; }
+		n=$((n + 1))
+	done <<'EOF'
+#fff
+#ff88000
+#gg8800
+#ff88
+#FF8800
+#Ff8800
+#ff880A
+ff8800
+\#ff8800
+rgb(255,136)
+rgb(255,136,0,1)
+rgb(256,0,0)
+rgb(-1,0,0)
+rgb(1.5,0,0)
+rgb(100%,0%,0%)
+rgb(1 2 3)
+rgb(1,2,3
+rgba(255,136,0,0.5)
+hsla(32,100%,50%,1)
+hwba(32,0%,0%,1)
+hsl(32,100,50%)
+hsl(32,101%,50%)
+hsl(32,-1%,50%)
+hsl(32deg,100%,50%)
+hsl(abc,100%,50%)
+hsl(392,100%,50%)
+hsl(360.1,100%,50%)
+hsl(-328,100%,50%)
+hwb(392,0%,0%)
+hwb(-328,0%,0%)
+hwb(32,0%)
+hwb(32,60%,x%)
+lab(1,2,3)
+orange
+red
+
+EOF
+	[ "$n" -ge 25 ] || return 1
+	# 缺参数：--color 后面什么都没有
+	sh "$BIN" --color >/dev/null 2>&1; [ $? = 2 ]
+}
+
+equals_removed_ok() { # 已删除的等号写法：退 2、按未知参数处理、stdout 为空
+	for a in --color=grant --color=prohibit '--color=#ff8800' --length=20 --width=40 --center=60 --canvas=60; do
+		sh "$BIN" "$a" > "$TMP/eq.out" 2> "$TMP/eq.err"; rc=$?
+		[ "$rc" = 2 ] && [ ! -s "$TMP/eq.out" ] && grep -q '未知参数' "$TMP/eq.err" ||
+			{ printf '  %s rc=%s\n' "$a" "$rc"; return 1; }
+	done
+}
+
+canvas_alone_ok() { # 单独 --canvas N 就够：与「居中 + 画布」输出一致，不必再加 --center
+	sh "$BIN" --width 40 --canvas 60 --color prohibit > "$TMP/ca.a" || return 1
+	sh "$BIN" --width 40 --center --canvas 60 --color prohibit > "$TMP/ca.b" || return 1
+	cmp -s "$TMP/ca.a" "$TMP/ca.b" || return 1
+	center_geom 60 "$TMP/ca.a" || return 1
+	# 与显式对齐组合时以显式的为准：--right 把 40 列画面推到 60 列画布右缘（左侧补 20 列）
+	sh "$BIN" --width 40 --color prohibit > "$TMP/ca.plain40"
+	sh "$BIN" --width 40 --right --canvas 60 --color prohibit | awk '{ print substr($0, 21) }' | cmp -s - "$TMP/ca.plain40"
+}
+
+flip_ok() { # 翻转 = 行倒序，且半块字符上下互换（掩码左右对称，等于旋转 180 度）
+	for w in 24 37 60 120; do
+		sh "$BIN" --width "$w" --color prohibit > "$TMP/fl.n" || return 1
+		sh "$BIN" --width "$w" --versit --color prohibit > "$TMP/fl.f" || return 1
+		sed 's/▀/X/g; s/▄/▀/g; s/X/▄/g' "$TMP/fl.n" | awk '{ a[NR] = $0 } END { for (i = NR; i >= 1; i--) print a[i] }' > "$TMP/fl.e"
+		cmp -s "$TMP/fl.f" "$TMP/fl.e" || { printf '  --width %s 翻转结果不对\n' "$w"; return 1; }
+		cmp -s "$TMP/fl.f" "$TMP/fl.n" && return 1                       # 确实变了
+	done
+	# 翻两次等于没翻：把翻转结果再按同样规则倒回去，必须等于原图
+	sed 's/▀/X/g; s/▄/▀/g; s/X/▄/g' "$TMP/fl.f" | awk '{ a[NR] = $0 } END { for (i = NR; i >= 1; i--) print a[i] }' | cmp -s - "$TMP/fl.n"
+}
+
+flip_options_ok() { # 默认不翻转；--versit / --revert 互斥不可叠加；只能用于渲染；可与其他选项组合
+	plain=$(sh "$BIN" --width 40 --color prohibit | md5sum)
+	flipped=$(sh "$BIN" --width 40 --versit --color prohibit | md5sum)
+	[ "$plain" != "$flipped" ] || return 1
+	[ "$(sh "$BIN" --width 40 --revert --color prohibit | md5sum)" = "$plain" ] || return 1
+	# 两种叠加顺序一律退 2，stdout 不受污染
+	for pair in '--versit --revert' '--revert --versit'; do
+		sh "$BIN" --width 40 $pair --color prohibit > "$TMP/fo.mix" 2> "$TMP/fo.mixerr"; rc=$?
+		[ "$rc" = 2 ] && [ ! -s "$TMP/fo.mix" ] && grep -q '翻转选项冲突' "$TMP/fo.mixerr" ||
+			{ printf '  %s 未拒绝\n' "$pair"; return 1; }
+	done
+	# 重复同一个仍幂等
+	[ "$(sh "$BIN" --width 40 --versit --versit --color prohibit | md5sum)" = "$flipped" ] || return 1
+	[ "$(sh "$BIN" --width 40 --revert --revert --color prohibit | md5sum)" = "$plain" ] || return 1
+	sh "$BIN" --versit --info >/dev/null 2>&1; a=$?
+	sh "$BIN" --revert --install --bindir "$TMP/fo" >/dev/null 2>&1; b=$?
+	sh "$BIN" --versit --uninstall --bindir "$TMP/fo" >/dev/null 2>&1; c=$?
+	[ "$a" = 2 ] && [ "$b" = 2 ] && [ "$c" = 2 ] && [ ! -e "$TMP/fo" ] || return 1
+	# 与对齐组合：翻转只动垂直方向，平移量不变
+	sh "$BIN" --width 40 --versit --color prohibit > "$TMP/fo.a"
+	sh "$BIN" --width 40 --versit --center --canvas 60 --color prohibit > "$TMP/fo.b" || return 1
+	awk '{ print substr($0, 11) }' "$TMP/fo.b" | cmp -s - "$TMP/fo.a" || return 1
+	# 与长度、颜色组合
+	sh "$BIN" --length 20 --versit --color '#ff8800' | grep -q '█\|▀\|▄' || return 1
+	[ "$(sh "$BIN" --length 20 --versit --color prohibit | awk 'END { print NR }')" = "$(sh "$BIN" --length 20 --color prohibit | awk 'END { print NR }')" ]
+}
+
+docs_color_flip_ok() { # --help / man / README 都要讲到新选项，--help 不出现等号写法
+	h=$(sh "$BIN" --help)
+	for k in '--versit' '--revert' '\#ff8800' 'HEX' 'grant' 'prohibit' 'rgb(' 'hsl(' 'hwb('; do
+		printf '%s\n' "$h" | grep -qF -- "$k" || { printf '  --help 缺少 %s\n' "$k"; return 1; }
+	done
+	printf '%s\n' "$h" | grep -q -e '--[a-z]*=' && { echo '  --help 仍出现等号写法'; return 1; }
+	# --help 精简掉画布说明后，画布语义仍由 man 页负责
+	grep -qF -- '\-\-canvas' "$ROOT/src/bugdroid.1.in" || { echo '  man 缺少 --canvas'; return 1; }
+	for f in "$ROOT/README.md" "$ROOT/src/bugdroid.1.in"; do
+		for k in 'versit' 'revert' 'hwb' 'hsl' 'rgb'; do
+			grep -q -- "$k" "$f" || { printf '  %s 缺少 %s\n' "$f" "$k"; return 1; }
+		done
+	done
+	grep -q -e '--canvas=\|--center=[0-9N]\|--length=[0-9N]' "$ROOT/README.md" && { echo '  README 仍出现已删除的等号写法'; return 1; }
+	grep -q '以后者为准' "$ROOT/README.md" "$ROOT/CHANGELOG.md" && { echo '  文档仍写着以后者为准'; return 1; }
+	grep -q 'one wins' "$ROOT/src/bugdroid.1.in" && { echo '  man 仍写着后来者生效'; return 1; }
+	grep -q -e '超出 360 自动折回' -e '色相（度，超出 360' "$ROOT/README.md" "$ROOT/CHANGELOG.md" && { echo '  文档仍写着色相自动折回'; return 1; }
+	grep -q 'wraps at 360' "$ROOT/src/bugdroid.1.in" && { echo '  man 仍写着 wraps at 360'; return 1; }
+	return 0
+}
+
+hex_docs_ok() { # 十六进制一律小写、不加引号；文档只把大写码放在「不支持」语境里
+	h=$(sh "$BIN" --help)
+	printf '%s\n' "$h" | grep -qF -- '\#ff8800' || { echo '  --help 缺少小写 \#ff8800 示例'; return 1; }
+	printf '%s\n' "$h" | grep -q '"#' && { echo '  --help 出现加引号的十六进制'; return 1; }
+	grep -qF -- '\#ff8800' "$ROOT/README.md" || { echo '  README 缺少小写 \#ff8800 示例'; return 1; }
+	grep -qF -- '\e#rrggbb' "$ROOT/src/bugdroid.1.in" || { echo '  man 缺少 \e#rrggbb'; return 1; }
+	for f in "$ROOT/README.md" "$ROOT/src/bugdroid.1.in" "$ROOT/CHANGELOG.md"; do
+		grep -q '"#[0-9A-Fa-fR]' "$f" && { printf '  %s 出现加引号的十六进制\n' "$f"; return 1; }
+		grep -qF -- '#RRGGBB' "$f" && { printf '  %s 出现大写占位符 #RRGGBB\n' "$f"; return 1; }
+		# `#RGB` 只准作为被否定的简写出现，不能当作合法写法列出
+		grep -qF -- '#RGB' "$f" && {
+			grep -F -- '#RGB' "$f" | grep -q '不支持' || { printf '  %s 把 #RGB 列为合法写法\n' "$f"; return 1; }
+		}
+	done
+	# README 与 CHANGELOG 必须明确写出强制小写
+	for f in "$ROOT/README.md" "$ROOT/CHANGELOG.md"; do
+		grep -qF -- 'HEX 强制小写' "$f" || { printf '  %s 缺少 HEX 强制小写说明\n' "$f"; return 1; }
+	done
+	out=$(sh "$BIN" --color 2>&1); rc=$?
+	[ "$rc" = 2 ] && printf '%s' "$out" | grep -qF '\#rrggbb' || { echo '  缺参数提示没讲 \#rrggbb'; return 1; }
+	return 0
 }
 
 # ======================= 安装 =======================
@@ -663,7 +881,7 @@ check '--width 200 严格 200 列' 'width_ok' 200
 check '无色输出无 ESC / 无多余空行 / 无行尾空格' plain_ok
 check '--color grant 不多出一行且带颜色码' grant_ok
 check '非法参数退出 2（含 --bindir 单用）' usage_err_ok
-check '--width= / --width 空值按参数错误退 2' empty_width_ok
+check '--width 空值 / 缺参数 / 非数字按参数错误退 2' empty_width_ok
 check '上下界钳制给 stderr 提示且不污染 stdout' clamp_ok
 check '终端报 0 列时回退 64 列' zero_cols_ok
 check '小终端自动宽度与 0 行诊断' auto_small_ok
@@ -694,6 +912,18 @@ check 'P1 README 无「--center 两侧留白」旧描述' readme_center_ok
 check 'P2 --canvas=0 / 00 给提示不静默回退' canvas_zero_ok
 check 'P2 --info 用 default 字段并报 installed' info_fields_ok
 check 'P3 安装自检失败回滚，不留坏 dest' install_verify_rollback_ok
+check '四种颜色写法得到同一个颜色，hex 强制全小写' color_forms_ok
+check '默认颜色不变：truecolor 164;198;57 / 256 色 149' color_default_ok
+check '无 truecolor 时映射到最近的 256 色' color_256_ok
+check 'HSL / HWB 换算与白黑归一，色相超出 0-360 直接退 2' color_math_ok
+check '指定颜色即强制开启，mode 以后者为准' color_implies_grant_ok
+check '非法颜色一律退 2（含 #rgb / 大写 hex / alpha / 百分比 / 颜色名 / 反斜杠）' color_invalid_ok
+check '已删除的等号写法全部退 2 按未知参数处理' equals_removed_ok
+check '单独 --canvas N 即可（等同居中 + 画布，无需再加 --center）' canvas_alone_ok
+check '--versit 上下翻转 = 行倒序 + 半块互换' flip_ok
+check '--versit / --revert 互斥不可叠加，只能用于渲染，可与其他选项组合' flip_options_ok
+check '--help / man / README 覆盖新选项且不再出现等号写法' docs_color_flip_ok
+check '十六进制一律小写不加引号，文档不把大写码列为合法写法' hex_docs_ok
 check '裸位置参数报 Length or width must be specified.' positional_rejected_ok
 check '短选项与别名全数拒绝，不给迁移提示' short_opts_removed_ok
 check '--help 只列全称选项' usage_full_names_ok

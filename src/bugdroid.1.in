@@ -18,27 +18,23 @@ Each character cell holds two square sample points, which compensates for
 the 1:2 width-to-height ratio of a terminal cell and prevents horizontal
 stretching.
 .SH OPTIONS
-Only long option names are accepted; short options and positional
-arguments are rejected. A bare width such as \fBbugdroid 92\fR exits 2
+Only long option names are accepted, and a value is always a separate
+argument: \fB\-\-width 60\fR, never \fB\-\-width=60\fR. Short options,
+positional arguments and the \fB\-\-option=value\fR spelling are rejected
+(exit status 2). A bare width such as \fBbugdroid 92\fR exits 2
 with \fILength or width must be specified.\fR on stderr.
 .TP
 .BR \-\-width " " \fIN\fR
 Render exactly \fIN\fR characters wide. Values below 24 or above 200 are
 clamped with a notice on stderr. Defaults to the current terminal width
-minus one column. An empty value (\fB\-\-width=\fR, \fB\-\-width ''\fR) is a
+minus one column. An empty value (\fB\-\-width ''\fR) is a
 usage error, not a request for the default.
-.TP
-.BR \-\-width= \fIN\fR
-Same as \fB\-\-width \fIN\fR.
 .TP
 .BR \-\-length " " \fIN\fR
 Render \fIN\fR character rows. The width is derived from the embedded mask's
 aspect ratio and then clamped to 24..200 with the same notice on stderr.
 Mutually exclusive with \fB\-\-width\fR; an empty, non\-numeric or overly
 long value is a usage error.
-.TP
-.BR \-\-length= \fIN\fR
-Same as \fB\-\-length \fIN\fR.
 .TP
 .B \-\-left
 Left-align: the original layout, byte-for-byte identical to running without
@@ -58,16 +54,14 @@ placed against the right edge of the canvas. The width is never changed.
 Use \fB\-\-width \fIN\fR to leave visible space on the left, e.g.
 \fBbugdroid \-\-width 40 \-\-right\fR.
 .TP
-.BR \-\-center= \fIN\fR ", " \-\-canvas= \fIN\fR
+.BR \-\-canvas " " \fIN\fR
 Use a canvas \fIN\fR columns wide, clamped to the terminal width minus one
 (one column is reserved so that right-aligned output never fills the last
 terminal column). \fIN\fR must be a decimal number of at most six digits;
-an empty value is a usage error. A zero canvas (\fB\-\-canvas=0\fR or
+an empty value is a usage error. A zero canvas (\fB\-\-canvas 0\fR or
 \fB00\fR) is clamped to the usable width with a notice on stderr, never
-silently ignored. \fB\-\-center=\fIN\fR is the historical
-spelling and implies \fB\-\-center\fR when no alignment option is given;
-\fB\-\-canvas=\fIN\fR only sets the canvas and keeps whatever alignment was
-chosen. The three alignment options are mutually exclusive; repeating the
+silently ignored. When no alignment option is given, \fB\-\-canvas\fR
+implies \fB\-\-center\fR; otherwise it keeps the chosen alignment. The three alignment options are mutually exclusive; repeating the
 same one is harmless. Since the total occupied width never exceeds the
 canvas, aligned output cannot trigger line wrapping. If the canvas is
 narrower than the picture, a notice goes to stderr and the picture is not
@@ -75,13 +69,46 @@ shifted (its size is unchanged). Alignment and canvas options are only valid
 for rendering, not for \fB\-\-info\fR, \fB\-\-install\fR or
 \fB\-\-uninstall\fR.
 .TP
-.BR \-\-color " " \fIMODE\fR
-Also accepts \fB\-\-color=\fIMODE\fR.
-\fIMODE\fR must be \fBgrant\fR or \fBprohibit\fR. \fBgrant\fR forces ANSI
-colour even when stdout is redirected; \fBprohibit\fR never emits escape
-sequences. Any other value is rejected with exit status 2. The default is
-\fBauto\fR: colour only on a terminal, 24-bit when \fBCOLORTERM\fR advertises
-truecolor, otherwise the 256-colour palette.
+.BR \-\-color " " \fIVALUE\fR
+\fIVALUE\fR is \fBgrant\fR, \fBprohibit\fR or a colour. \fBgrant\fR forces
+ANSI colour even when stdout is redirected; \fBprohibit\fR never emits escape
+sequences. The default is \fBauto\fR: colour only on a terminal, 24-bit when
+\fBCOLORTERM\fR advertises truecolor, otherwise the 256-colour palette.
+.IP
+A colour replaces the default green and implies \fBgrant\fR. Four spellings
+are accepted, always as one separate argument (write hex as \fB\e#rrggbb\fR with a
+backslash and no quotes, since the shell treats a bare \fB#\fR as a comment;
+quote the other three, as parentheses are special). Hex digits must be all
+lowercase; uppercase or mixed case is a usage error with exit status 2:
+.RS
+.nf
+\fB\e#rrggbb\fR              six lowercase hex digits, e.g. \fB\e#ff8800\fR
+\fBrgb(R, G, B)\fR          integers 0-255, no percentages, no alpha
+\fBhsl(H, S%, L%)\fR        hue 0-360 (no wrapping; out of range is a usage error), percentages
+\fBhwb(H, W%, B%)\fR        hue, whiteness, blackness (alpha not supported)
+.fi
+.RE
+.IP
+Function names are case-insensitive and spaces around the commas are
+optional. Shorthand \fB#rgb\fR, alpha forms (\fBrgba\fR, \fBhsla\fR,
+\fBhwba\fR), percentages inside \fBrgb()\fR, colour names, hue values
+outside 0-360 (negative or above 360 are errors, never folded back) and
+\fB\-\-color=VALUE\fR are all rejected with exit status 2. On terminals
+without truecolor the colour is mapped to the nearest xterm 256-colour index.
+If \fB\-\-color\fR is given more than once, the last mode wins:
+\fB\-\-color \e#ff8800 \-\-color prohibit\fR is plain, while a later
+\fBgrant\fR keeps the colour chosen earlier.
+.TP
+.B \-\-versit
+Flip the picture upside down (rotate it by 180 degrees; the mask is left-right
+symmetric, so both are the same). Half-block characters are swapped
+accordingly. Combines freely with alignment, size and colour options.
+.TP
+.B \-\-revert
+Do not flip. This is the default. \fB\-\-versit\fR and \fB\-\-revert\fR are
+mutually exclusive: specifying both (in either order) is a usage error with
+exit status 2, while repeating the same one is harmless. Only valid for
+rendering, like \fB\-\-versit\fR.
 .TP
 .B \-\-info
 Print version, the \fBdefault\fR install directory, the \fBinstalled\fR
@@ -148,6 +175,11 @@ On Termux, selects the install directory for \fB\-\-install\fR.
 bugdroid                    # fill the current terminal
 bugdroid --length 30 --color prohibit
 bugdroid --width 56 --color prohibit
+bugdroid --color \e#ff8800
+bugdroid --color "rgb(255, 136, 0)"
+bugdroid --color "hsl(32, 100%, 50%)"
+bugdroid --color "hwb(32, 0%, 0%)"
+bugdroid --versit            # upside down
 bugdroid --info
 sh bugdroid --install       # copy to PATH
 .fi

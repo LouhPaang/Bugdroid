@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.3.7
+
+新增自定义颜色（HEX、RGB、HSL 以及 HWB）与姿态功能，并删除所有 `--选项=值` 写法。
+
+### 新增
+- `--color` 接受颜色值：`#rrggbb`、`rgb(R, G, B)`、`hsl(H, S%, L%)`、`hwb(H, W%, B%)`，一律写成单独的参数，例如 `--color \#ff8800`
+- HEX 强制小写，仅限于六位，不支持 `#RGB`；非法值退 2
+- RGB 只支持 0–255 的整数，不支持 `rgb()` 里的百分比与颜色名、`rgba()` 加透明度；非法值退 2 并在 stderr 说明原因
+- HSL / HWB 只支持 0-360 的整数，不支持自动归一化；非法值退 2
+- 指定颜色即强制开启（等同 `grant` 加自定义颜色），不受 `NO_COLOR`、`TERM=dumb`、管道影响；若写 `--color prohibit` 则关闭，若写 `--color grant` 则沿用已选颜色
+- 终端不支持 truecolor 时，自定义颜色映射到最近的 xterm 256 色（在 6×6×6 色立方与 24 级灰阶里取最近）
+- `--versit` 上下翻转 180 度，`--revert` 还原，两者不得叠加；默认不翻转
+
+### 变更
+- `--canvas N` 取代 `--canvas=N`，与 `--width N`、`--length N` 一致
+- 颜色值经 stdin 交给 awk 解析，避免 `awk -v` 解释反斜杠错误
+- 帮助、man 页、README 同步新选项与示例
+
+### 移除
+- `--color=grant`、`--color=prohibit`、`--length=N`、`--width=N`、`--center=N`、`--canvas=N`；输入一律按未知参数退 2，不给迁移提示
+- `--center=N` 不再保留为历史别名，改用 ` --canvas N`
+
+### 测试
+- `tests/smoke.sh` 增至 67 项
+- 新增默认颜色逐字节不变，指定颜色即强制开启，以及 256 色映射，HSL / HWB 换算，非法值等用例。
+- 新增 `--versit` / `--revert` 的用例，可与对齐 / 长度 / 颜色组合，不能用于 `--info` / `--install` / `--uninstall`
+- 新增等号写法全部被拒绝、文档只列新写法的用例
+
 ## 1.3.6
 
 命令行收紧为只接受全称选项，取消位置参数宽度（不兼容旧写法），并新增 `--length`。

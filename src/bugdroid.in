@@ -18,11 +18,14 @@ cols_given=''       # 是否显式给过宽度（含空值），用于区分"没
 length=''
 length_given=''     # 是否显式给过长度（行数，含空值）
 color_mode='auto'   # auto | grant | prohibit
+color_rgb=''        # 自定义颜色 "R G B 256色号"，空 = 默认绿
+flip=0              # 1 = 上下翻转 180 度（--versit），0 = 不翻转（默认 / --revert）
+flip_given=''       # 是否出现过 --versit / --revert，只允许用于渲染；两者互斥
 action=render       # render | info | install | uninstall
 bindir=''           # --bindir 指定的安装目录
 bindir_given=''     # 是否显式给过 --bindir（含空值）
 align=''            # left | center | right，空 = 默认居左
-canvas=''           # 画布宽度（--center=N / --canvas=N），空则取终端可用列数
+canvas=''           # 画布宽度（--canvas N），空则取终端可用列数
 canvas_given=''     # 是否显式给过画布宽度（含空值）
 
 usage() {
@@ -33,27 +36,38 @@ usage() {
 
       --length N         指定长度
       --width N          指定宽度
-      --color MODE       调整颜色，MODE 只能是 grant 或 prohibit
-                           grant     强制开启
-                           prohibit  强制关闭
+
       --left             水平居左
       --center           水平居中
       --right            水平居右
-      --center=N         指定画布宽度 N（也可写作 --canvas=N）
+
+      --versit           颠倒
+      --revert           还原
+
+      --color VALUE      调整颜色，支持以下格式：
+                           grant          		  强制开启
+                           prohibit       		  强制关闭
+						   \#ff8800               HEX 
+                           "rgb(255, 136, 0)"     RGB
+                           "hsl(32, 100%, 50%)"   HSL
+                           "hwb(32, 0%, 0%)"      HWB
+
       --info             显示信息
       --version          显示版本
       --help             显示帮助
 
 安装方式:
-      --install          安装
-      --uninstall        卸载
+
+      --install          执行安装
+      --uninstall        执行卸载
       --bindir DIR       与上面两项连用
 
 退出码解释:
+
       0 正确
-      1 安装 / 卸载失败
+      1 安装 / 卸载错误
       2 参数错误
-      3 掩码损坏（内嵌掩码被截断或改坏）
+      3 掩码损坏
 
 EOF
 }
@@ -75,6 +89,24 @@ set_align() { # 三种对齐互斥，重复给同一个视为幂等
 	align=$1
 }
 
+set_flip() { # 翻转选项互斥，重复给同一个视为幂等
+	[ -n "$flip_given" ] && [ "$flip" != "$1" ] &&
+		die "翻转选项冲突：--versit 与 --revert 不能同时使用"
+	flip=$1; flip_given=1
+}
+
+# --color 的取值：grant / prohibit，或一个颜色（#rrggbb、rgb()、hsl()、hwb()）。
+# 指定颜色等于强制开启；之后再写 --color prohibit 仍可关掉，--color grant 则沿用已选颜色。
+set_color() {
+	case $1 in
+	grant | prohibit) color_mode=$1 ;;
+	*)
+		c=$(parse_color "$1") || exit 2
+		color_rgb=$c
+		color_mode=grant ;;
+	esac
+}
+
 parse_args() {
 	while [ $# -gt 0 ]; do
 		case $1 in
@@ -90,30 +122,23 @@ parse_args() {
 		--left) set_align left; shift ;;
 		--center) set_align center; shift ;;
 		--right) set_align right; shift ;;
-		--center=* | --canvas=*)
-			canvas=${1#*=}; canvas_given=1
-			# --center=N 是 1.3.1 起的历史写法：单独用时等价于 --center 加画布
+		--versit) set_flip 1; shift ;;
+		--revert) set_flip 0; shift ;;
+		--canvas)
+			[ $# -ge 2 ] || die "--canvas 需要一个宽度参数"
+			canvas=$2; canvas_given=1
+			# 只给画布不给对齐时按居中处理（画布本身不产生任何效果）
 			[ -n "$align" ] || align=center
-			shift ;;
+			shift 2 ;;
 		--width)
 			[ $# -ge 2 ] || die "--width 需要一个宽度参数"
 			cols=$2; cols_given=1; shift 2 ;;
-		--width=*) cols=${1#*=}; cols_given=1; shift ;;
 		--length)
 			[ $# -ge 2 ] || die "--length 需要一个长度参数"
 			length=$2; length_given=1; shift 2 ;;
-		--length=*) length=${1#*=}; length_given=1; shift ;;
-		--color | --color=*)
-			if [ "$1" = '--color' ]; then
-				[ $# -ge 2 ] || die "--color 需要 grant 或 prohibit"
-				opt=$2; shift 2
-			else
-				opt=${1#*=}; shift
-			fi
-			case $opt in
-			grant | prohibit) color_mode=$opt ;;
-			*) die "--color 只接受 grant 或 prohibit，收到 '$opt'" ;;
-			esac ;;
+		--color)
+			[ $# -ge 2 ] || die "--color 需要 grant、prohibit 或一个颜色值（十六进制写成 \\#rrggbb（全小写），不加引号）"
+			set_color "$2"; shift 2 ;;
 		[0-9]*) die "Length or width must be specified." ;;
 		*) die "未知参数 '$1'（用 --help 查看用法）" ;;
 		esac
@@ -130,9 +155,12 @@ parse_args() {
 	if [ -n "$align" ] && [ "$action" != render ]; then
 		die "--left / --center / --right 只能用于渲染"
 	fi
+	if [ -n "$flip_given" ] && [ "$action" != render ]; then
+		die "--versit / --revert 只能用于渲染"
+	fi
 	if [ -n "$canvas_given" ]; then
 		[ "$action" = render ] || die "画布宽度只能用于渲染"
-		[ -n "$canvas" ] || die "画布宽度不能为空（--center= / --canvas= 需要数字）"
+		[ -n "$canvas" ] || die "画布宽度不能为空（--canvas 需要数字）"
 		case $canvas in *[!0-9]*) die "画布宽度必须是数字，收到 '$canvas'" ;; esac
 		[ ${#canvas} -le 6 ] || die "画布宽度必须是数字，收到 '$canvas'"
 	fi
@@ -177,10 +205,118 @@ color_mode_effective() {
 	esac
 }
 
+# 把 --color 的颜色值解析成 "R G B 256色号"。
+# 支持 #rrggbb（全小写）、rgb(R, G, B)、hsl(H, S%, L%)、hwb(H, W%, B%)（逗号分隔、不带透明度）。
+# 值经 stdin 传入而不是 awk -v：-v 会解释反斜杠，"\#ff8800" 会被悄悄放行成 "#ff8800"。
+# 非法值由 awk 自己向 stderr 说明原因并以 2 退出。
+parse_color() {
+	printf '%s\n' "$1" | awk '
+function bad(msg) { print "bugdroid: " msg > "/dev/stderr"; exit 2 }
+function trim(x) { sub(/^[ \t]+/, "", x); sub(/[ \t]+$/, "", x); return x }
+function isnum(x) { return x ~ /^([0-9]+\.?[0-9]*|\.[0-9]+)$/ }
+function hexv(ch) { return index("0123456789abcdef", ch) - 1 }
+function to255(x,   v) { v = int(x * 255 + 0.5); return v < 0 ? 0 : (v > 255 ? 255 : v) }
+# 百分比：必须带 %，范围 0%-100%，返回 0..1
+function pct(x, fn,   v) {
+	if (x !~ /%$/) bad(fn "() 的百分比参数必须带 %，例如 50%，收到「" x "」")
+	v = substr(x, 1, length(x) - 1)
+	if (!isnum(v) || v + 0 > 100) bad(fn "() 的百分比必须在 0%-100% 之间，收到「" x "」")
+	return v / 100
+}
+# 色相：0-360 度，超出范围直接报错，不做自动折回
+function hue(x, fn,   v) {
+	v = x
+	if (v ~ /^[+-]/) v = substr(v, 2)
+	if (!isnum(v)) bad(fn "() 的色相必须是 0-360 的数字（不带单位），收到「" x "」")
+	v = x + 0
+	if (v < 0 || v > 360)
+		bad(fn "() 的色相必须在 0-360 之间，不做自动折回，收到「" x "」")
+	return v
+}
+# 标准 HSL -> RGB，s、l 取 0..1，结果放在 C[0..2]（0..1）
+function hsl2rgb(h, sat, lig,   a, i, k, v, t) {
+	a = sat * (lig < 1 - lig ? lig : 1 - lig)
+	for (i = 0; i < 3; i++) {
+		k = ((i == 0 ? 0 : (i == 1 ? 8 : 4)) + h / 30) % 12
+		v = k - 3; t = 9 - k
+		if (t < v) v = t
+		if (v > 1) v = 1
+		if (v < -1) v = -1
+		C[i] = lig - a * v
+	}
+}
+function cubev(l) { return l == 0 ? 0 : 55 + 40 * l }
+function lvl(v) { return v < 48 ? 0 : (v < 115 ? 1 : int((v - 35) / 40)) }
+# xterm 256 色：在 6x6x6 色立方与 24 级灰阶里取最近的
+function idx256(r, g, b,   lr, lg, lb, dc, ga, gi, gv, dg) {
+	lr = lvl(r); lg = lvl(g); lb = lvl(b)
+	dc = (r - cubev(lr)) ^ 2 + (g - cubev(lg)) ^ 2 + (b - cubev(lb)) ^ 2
+	ga = (r + g + b) / 3
+	gi = int((ga - 8) / 10 + 0.5)
+	if (gi < 0) gi = 0
+	if (gi > 23) gi = 23
+	gv = 8 + 10 * gi
+	dg = (r - gv) ^ 2 + (g - gv) ^ 2 + (b - gv) ^ 2
+	return dg < dc ? 232 + gi : 16 + 36 * lr + 6 * lg + lb
+}
+{ nl++; line = $0 }
+END {
+	if (nl != 1) bad("颜色值不能含换行")
+	s = trim(line)
+	if (s == "") bad("--color 的颜色值不能为空")
+	if (substr(s, 1, 1) == "#") {
+		x = substr(s, 2)
+		if (length(x) != 6 || x !~ /^[0-9a-f]+$/)
+			bad("十六进制颜色必须是全小写 #rrggbb（6 位，不支持 #rgb 与透明度），收到「" s "」")
+		r = hexv(substr(x, 1, 1)) * 16 + hexv(substr(x, 2, 1))
+		g = hexv(substr(x, 3, 1)) * 16 + hexv(substr(x, 4, 1))
+		b = hexv(substr(x, 5, 1)) * 16 + hexv(substr(x, 6, 1))
+	} else if (match(s, /^[A-Za-z]+\(/)) {
+		hl = RLENGTH
+		fn = tolower(substr(s, 1, hl - 1))
+		if (substr(s, length(s)) != ")") bad("颜色缺少右括号「)」，收到「" s "」")
+		body = substr(s, hl + 1, length(s) - hl - 1)
+		if (fn == "rgba" || fn == "hsla" || fn == "hwba")
+			bad("不支持透明度，请改用 " substr(fn, 1, 3) "()，收到「" s "」")
+		if (fn != "rgb" && fn != "hsl" && fn != "hwb")
+			bad("无法识别的颜色函数「" fn "」，应为 rgb()、hsl() 或 hwb()")
+		if (split(body, p, ",") != 3)
+			bad(fn "() 需要 3 个用逗号分隔的参数，收到「" s "」")
+		for (i = 1; i <= 3; i++) p[i] = trim(p[i])
+		if (fn == "rgb") {
+			for (i = 1; i <= 3; i++) {
+				if (p[i] ~ /%/) bad("rgb() 不支持百分比，请写 0-255 的整数，收到「" s "」")
+				if (p[i] !~ /^[0-9]+$/ || length(p[i]) > 3 || p[i] + 0 > 255)
+					bad("rgb() 的分量必须是 0-255 的整数，收到「" p[i] "」")
+			}
+			r = p[1] + 0; g = p[2] + 0; b = p[3] + 0
+		} else if (fn == "hsl") {
+			hsl2rgb(hue(p[1], fn), pct(p[2], fn), pct(p[3], fn))
+			r = to255(C[0]); g = to255(C[1]); b = to255(C[2])
+		} else {
+			h = hue(p[1], fn); w = pct(p[2], fn); k = pct(p[3], fn)
+			hsl2rgb(h, 1, 0.5)
+			if (w + k >= 1) {
+				# 白 + 黑 >= 100% 时按比例归一，结果是灰色
+				C[0] = C[1] = C[2] = w / (w + k)
+			} else {
+				for (i = 0; i < 3; i++) C[i] = C[i] * (1 - w - k) + w
+			}
+			r = to255(C[0]); g = to255(C[1]); b = to255(C[2])
+		}
+	} else {
+		bad("无法识别的颜色「" s "」，应为 grant、prohibit、#rrggbb、rgb()、hsl() 或 hwb()")
+	}
+	printf "%d %d %d %d\n", r, g, b, idx256(r, g, b)
+}'
+}
+
+# 颜色转义序列：默认绿 (164,198,57) / 256 色号 149；自定义颜色见 color_rgb
 esc_of() {
+	set -- "$1" ${color_rgb:-164 198 57 149}
 	case $1 in
-	truecolor) printf '\033[38;2;164;198;57m' ;;
-	256) printf '\033[38;5;149m' ;;
+	truecolor) printf '\033[38;2;%s;%s;%sm' "$2" "$3" "$4" ;;
+	256) printf '\033[38;5;%sm' "$5" ;;
 	*) printf '' ;;
 	esac
 }
@@ -189,8 +325,8 @@ esc_of() {
 # mode=check  只校验，成功时打印 "宽x高 行数 游程数"
 # mode=render 校验后按 cols 列渲染
 # 掩码从 stdin 读入，来源是本文件末尾的 mask_data。
-run_awk() { # mode cols esc rst pad
-	mask_data | awk -v mode="$1" -v cols="${2:-0}" -v esc="${3:-}" -v rst="${4:-}" -v pad="${5:-0}" '
+run_awk() { # mode cols esc rst pad flip
+	mask_data | awk -v mode="$1" -v cols="${2:-0}" -v esc="${3:-}" -v rst="${4:-}" -v pad="${5:-0}" -v flip="${6:-0}" '
 function fail(msg) {
 	print "bugdroid: " msg > "/dev/stderr"
 	exit 3
@@ -266,7 +402,9 @@ END {
 				tot += wt
 				hit += covered(y, x0, x1) * wt
 			}
-			cov[i, j] = ((tot > 0 ? hit / (tot * sx) : 0) > 0.5)
+			# 翻转 = 采样行倒序写入；掩码左右对称，所以上下翻转即旋转 180 度，
+			# 半块字符的上下半也随之互换（t / b 在输出时自然对调）
+			cov[i, flip ? ph - 1 - j : j] = ((tot > 0 ? hit / (tot * sx) : 0) > 0.5)
 		}
 	}
 
@@ -484,8 +622,8 @@ normalize_width() {
 		cols=$(( (2 * length * mw + mh / 2) / mh ))
 		clamp_cols
 	elif [ -n "$cols_given" ]; then
-		# 显式给过就是显式：连 --width= / --length= 的空值也按参数错误处理，
-		# 不能静默回退成自动宽度（否则和 --width=abc 退 2 的态度不一致）。
+		# 显式给过就是显式：连 --width '' 的空值也按参数错误处理，
+		# 不能静默回退成自动宽度（否则和 --width abc 退 2 的态度不一致）。
 		case $cols in '' | *[!0-9]*) die "宽度必须是数字，收到 '$cols'" ;; esac
 		clamp_cols
 		# 显式宽度严格按数值渲染，不再偷偷 -1
@@ -502,7 +640,7 @@ normalize_width() {
 align_pad=0
 # 对齐只做水平平移，绝不改变 cols：画面尺寸完全沿用原有宽度语义
 #（自动 = 终端列数-1；显式 --width N 严格 N 列）。画布默认取终端列数减一，
-# --center=N / --canvas=N 指定，超过上限时钳制，为最后一列预留余量，
+# --canvas N 指定，超过上限时钳制，为最后一列预留余量，
 # 这样 --right 贴到画布右缘也不会填满终端最后一列而触发折行。
 # pad 只加在左侧：left=0、center=(c-cols)/2、right=c-cols。
 resolve_align() {
@@ -536,7 +674,7 @@ cmd_render() {
 	capa=$(color_mode_effective)
 	esc=$(esc_of "$capa")
 	if [ -n "$esc" ]; then rst=$(printf '\033[0m'); else rst=''; fi
-	run_awk render "$cols" "$esc" "$rst" "$align_pad"
+	run_awk render "$cols" "$esc" "$rst" "$align_pad" "$flip"
 }
 
 main() {

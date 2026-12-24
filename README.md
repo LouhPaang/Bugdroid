@@ -97,42 +97,55 @@ Termux 请使用上面的安装方式，不要用 `dpkg -i` 安装 deb 包。
 
 ``` sh
 # 尺寸
-bugdroid                         # 铺满当前终端
-bugdroid --length 90             # 指定长度
-bugdroid --width 60              # 指定宽度
+bugdroid                                    # 铺满当前终端
+bugdroid --length 90                        # 指定长度
+bugdroid --width 60                         # 指定宽度
 
 # 位置
-bugdroid --left                  # 水平居左
-bugdroid --center                # 水平居中
-bugdroid --right                 # 水平居右
-bugdroid --length 90 --center    # 先是指定长度，再水平居中
-bugdroid --width 60 --center     # 先是指定宽度，再水平居中
+bugdroid --left                             # 水平居左
+bugdroid --center                           # 水平居中
+bugdroid --right                            # 水平居右
+
+# 姿态
+bugdroid --versit                           # 确定翻转
+bugdroid --revert                           # 撤销翻转
 
 # 颜色
-bugdroid --color grant           # 强制有色
-bugdroid --color prohibit        # 强制无色
+bugdroid --color grant                      # 开启颜色
+bugdroid --color prohibit                   # 关闭颜色
+bugdroid --color \#ff8800                   # HEX
+bugdroid --color "rgb(255, 136, 0)"       # RGB
+bugdroid --color "hsl(32, 100%, 50%)"     # HSL
+bugdroid --color "hwb(32, 0%, 0%)"          # HWB
+
+# 组合
+bugdroid --length 90 --center               # 先是指定长度，再水平居中
+bugdroid --width 60 --center                # 先是指定宽度，再水平居中
 
 # 信息
-bugdroid --info                  # 显示环境
-bugdroid --version               # 显示版本
-bugdroid --help                  # 显示帮助
+bugdroid --info                             # 显示环境
+bugdroid --version                          # 显示版本
+bugdroid --help                             # 显示帮助
 ```
 
-`--width` 与 `--length` 互斥。显式宽度范围为 24--200 列；`--length` 先按原图
-比例反推宽度，再套用同样的钳制。省略尺寸时，程序会根据终端尺寸自动调整。
-画布还可用 `--canvas=N`（或历史写法 `--center=N`）指定。
+| 写作 | 说明 |
+|---|---|
+| `\#ff8800` | 红色，绿色，蓝色 |
+| `"rgb(255, 136, 0)"` | 红色，绿色，蓝色 |
+| `"hsl(32, 100%, 50%)"` | 色别、饱和度、亮度 |
+| `"hwb(32, 0%, 0%)"` | 色别、白度、黑度 |
 
-只做水平平移，不改变画面尺寸。省略尺寸时画面已经占满终端，单独的
-`--center` / `--right` 看不出变化，这是预期行为；想要留白，请自己指定宽度，
-例如 `bugdroid --width 40 --center`。画布默认取终端列数减一。
+HEX 强制小写，仅限于六位，不支持 `#RGB`；
+RGB 只支持 0--255 的整数，不支持百分比与 alpha。
 
 ## 特性
 
 -   使用半块字符绘制图像，以保持像素比例。
 -   使用 POSIX `sh` 和 `awk`，运行时不依赖 Python。
 -   单文件运行，也提供 `Architecture: all` 的 Debian 包。
--   支持居左、居中与居右。
--   支持自动上色、强制上色或无色，并遵循 `NO_COLOR` 等终端约定。
+-   支持水平居左、居中与居右。
+-   支持上下翻转。
+-   支持自动颜色、开启或关闭颜色、自定义颜色，并遵循 `NO_COLOR` 等终端约定。
 -   运行前会先校验内嵌掩码，如发现数据存在损坏，就将报告错误。
 
 ## 支持环境
